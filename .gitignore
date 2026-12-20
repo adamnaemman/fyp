@@ -54,3 +54,6 @@ out/
 
 # contoh env mesti masuk repo; .env sebenar tidak
 !.env.example
+
+# Build artifacts (APKs are attached to GitHub Releases, not committed)
+*.apk

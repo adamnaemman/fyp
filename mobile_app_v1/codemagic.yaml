@@ -1,0 +1,62 @@
+# Codemagic CI/CD — build iOS dari Windows, tanpa Mac sendiri.
+#
+# Guna: daftar https://codemagic.io dengan GitHub, tambah repo, Codemagic akan
+# baca fail ini. Free tier = 500 minit macOS M2 sebulan.
+#
+# Signing (code signing) ialah bahagian yang perlu diurus sendiri:
+#   - Untuk ujian atas iPhone sendiri dengan Apple ID percuma (Personal Team),
+#     muat naik development certificate + provisioning profile dalam Codemagic UI.
+#   - Untuk TestFlight/App Store, perlu Apple Developer Program ($99/tahun) +
+#     App Store Connect API key.
+#
+# JANGAN letak secret dalam fail ini. Semua kredensial masuk UI Codemagic.
+
+workflows:
+  ios-unsigned:
+    name: iOS unsigned build (bukti kod boleh kompil untuk iOS)
+    instance_type: mac_mini_m2
+    max_build_duration: 30
+    environment:
+      flutter: stable
+      xcode: latest
+      cocoapods: default
+    scripts:
+      - name: Set version
+        script: |
+          flutter --version
+      - name: Get packages
+        script: |
+          flutter pub get
+      - name: Analyze
+        script: |
+          flutter analyze
+      - name: Test
+        script: |
+          flutter test
+      - name: Build iOS without signing
+        script: |
+          flutter build ios --release --no-codesign
+    artifacts:
+      - build/ios/iphoneos/Runner.app
+      - flutter_drive.log
+
+  android-apk:
+    name: Android APK (debug, untuk demo terus ke telefon)
+    instance_type: linux_x2
+    max_build_duration: 30
+    environment:
+      flutter: stable
+      java: 17
+    scripts:
+      - name: Get packages
+        script: |
+          flutter pub get
+      - name: Analyze and test
+        script: |
+          flutter analyze
+          flutter test
+      - name: Build debug APK
+        script: |
+          flutter build apk --debug
+    artifacts:
+      - build/app/outputs/flutter-apk/*.apk
