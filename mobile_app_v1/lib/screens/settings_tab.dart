@@ -117,7 +117,7 @@ class SettingsTab extends StatelessWidget {
             children: [
               Kicker(state.t('settings.diag')),
               const SizedBox(height: 6),
-              InfoRow(label: state.t('settings.version'), value: '1.1.1 (build 5)'),
+              InfoRow(label: state.t('settings.version'), value: '1.1.2 (build 6)'),
               InfoRow(
                 label: state.t('settings.bluetooth'),
                 value: state.isConnected ? state.t('settings.connected') : state.t('settings.disconnected'),

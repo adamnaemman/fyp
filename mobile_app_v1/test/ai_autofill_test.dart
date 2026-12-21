@@ -1,5 +1,11 @@
+import 'dart:convert';
+import 'dart:typed_data';
+
+import 'package:bagsense_app/config.dart';
 import 'package:bagsense_app/services/ai_autofill_service.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
 
 void main() {
   group('AiAutofillService.parseResponse', () {
@@ -35,6 +41,39 @@ void main() {
         () => AiAutofillService.parseResponse('{"ok":false,"error":"Token tidak sah"}'),
         throwsA(isA<AiAutofillException>()),
       );
+    });
+  });
+
+  group('AiAutofillService.suggestFromImage', () {
+    test('follows the Apps Script 302 redirect with a GET and parses the JSON', () async {
+      final List<String> calls = <String>[];
+      final MockClient client = MockClient((http.Request req) async {
+        calls.add('${req.method} ${req.url.host}');
+        if (req.method == 'POST' && req.url.host == Uri.parse(AppConfig.aiProxyUrl).host) {
+          return http.Response('', 302,
+              headers: <String, String>{'location': 'https://script.googleusercontent.com/macros/echo?x=1'});
+        }
+        if (req.method == 'GET' && req.url.host == 'script.googleusercontent.com') {
+          return http.Response(
+            jsonEncode(<String, dynamic>{
+              'ok': true,
+              'name': 'Water Bottle',
+              'candidates': <String>['Water Bottle', 'Mineral Water Bottle'],
+              'category': 'Makanan/Minuman',
+            }),
+            200,
+          );
+        }
+        return http.Response('unexpected', 500);
+      });
+
+      final AiSuggestion s = await AiAutofillService(client: client)
+          .suggestFromImage(Uint8List.fromList(<int>[1, 2, 3]));
+      expect(s.name, 'Water Bottle');
+      expect(s.category, 'Makanan/Minuman');
+      expect(calls.length, 2);
+      expect(calls[0], startsWith('POST '));
+      expect(calls[1], startsWith('GET '));
     });
   });
 }

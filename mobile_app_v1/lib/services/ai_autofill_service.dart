@@ -57,27 +57,47 @@ class AiAutofillService {
       if (AppConfig.aiSharedToken.isNotEmpty) 'token': AppConfig.aiSharedToken,
     });
 
-    http.Response resp;
     try {
-      // text/plain mengelak preflight CORS bila app dibina untuk web.
-      resp = await _client
-          .post(
-            Uri.parse(AppConfig.aiProxyUrl),
-            headers: const <String, String>{'Content-Type': 'text/plain;charset=utf-8'},
-            body: body,
-          )
-          .timeout(const Duration(seconds: 45));
+      // Apps Script Web App balas POST dengan 302 ke script.googleusercontent.com.
+      // Dart HttpClient tak ikut redirect untuk POST, jadi kita ikut manual:
+      // POST (followRedirects=false) -> 302 Location -> GET -> JSON.
+      final http.Request req = http.Request('POST', Uri.parse(AppConfig.aiProxyUrl))
+        ..followRedirects = false
+        ..headers['Content-Type'] = 'text/plain;charset=utf-8'
+        ..body = body;
+      final http.StreamedResponse first =
+          await _client.send(req).timeout(const Duration(seconds: 45));
+
+      if (_isRedirect(first.statusCode)) {
+        final String? loc = first.headers['location'];
+        await first.stream.drain<void>();
+        if (loc == null || loc.isEmpty) {
+          throw AiAutofillException('redirect_tanpa_location');
+        }
+        final http.Response resp =
+            await _client.get(Uri.parse(loc)).timeout(const Duration(seconds: 45));
+        if (resp.statusCode != 200) {
+          throw AiAutofillException('HTTP ${resp.statusCode}');
+        }
+        return parseResponse(resp.body);
+      }
+
+      final String text = await first.stream.bytesToString();
+      if (first.statusCode != 200) {
+        throw AiAutofillException('HTTP ${first.statusCode}');
+      }
+      return parseResponse(text);
     } on TimeoutException {
       throw AiAutofillException('timeout');
+    } on AiAutofillException {
+      rethrow;
     } catch (_) {
       throw AiAutofillException('network');
     }
-
-    if (resp.statusCode != 200) {
-      throw AiAutofillException('HTTP ${resp.statusCode}');
-    }
-    return parseResponse(resp.body);
   }
+
+  static bool _isRedirect(int code) =>
+      code == 301 || code == 302 || code == 303 || code == 307 || code == 308;
 
   /// Mentafsir balasan proxy: {"ok":true,"name":...,"candidates":[...],"category":...}.
   static AiSuggestion parseResponse(String body) {
