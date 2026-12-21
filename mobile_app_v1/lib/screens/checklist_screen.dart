@@ -6,6 +6,7 @@ import '../theme.dart';
 import 'add_item_sheet.dart';
 import 'item_detail_screen.dart';
 import 'missing_screen.dart';
+import '../widgets/confirm_remove.dart';
 
 /// Pushed screen after a scan (v5 screen "2 · Checklist").
 class ChecklistScreen extends StatelessWidget {
@@ -66,7 +67,42 @@ class ChecklistScreen extends StatelessWidget {
                       ),
                     ),
                     const SizedBox(height: 12),
-                    for (final Item item in items) _ItemRow(state: state, item: item),
+                    Padding(
+                      padding: const EdgeInsets.only(bottom: 2),
+                      child: Text(
+                        state.t('checklist.removeHint'),
+                        textAlign: TextAlign.center,
+                        style: const TextStyle(fontSize: 11.5, color: BS.ink2),
+                      ),
+                    ),
+                    const SizedBox(height: 8),
+                    for (final Item item in items)
+                      Dismissible(
+                        key: ValueKey<String>('item-${item.id}'),
+                        direction: DismissDirection.endToStart,
+                        confirmDismiss: (_) => confirmRemoveItem(context, state, item.name),
+                        onDismissed: (_) => state.removeItem(item.name),
+                        background: Container(
+                          margin: const EdgeInsets.only(bottom: 8),
+                          padding: const EdgeInsets.symmetric(horizontal: 18),
+                          alignment: Alignment.centerRight,
+                          decoration: BoxDecoration(
+                            color: const Color(0xFFF9D7CB),
+                            borderRadius: BorderRadius.circular(20),
+                          ),
+                          child: Row(
+                            mainAxisAlignment: MainAxisAlignment.end,
+                            children: [
+                              Text(state.t('remove.confirm'),
+                                  style: const TextStyle(
+                                      fontSize: 12, fontWeight: FontWeight.w700, color: BS.alert)),
+                              const SizedBox(width: 6),
+                              const Icon(Icons.delete_outline_rounded, color: BS.alert, size: 22),
+                            ],
+                          ),
+                        ),
+                        child: _ItemRow(state: state, item: item),
+                      ),
                     const SizedBox(height: 12),
                     PillButton(
                       label: state.t('checklist.add'),

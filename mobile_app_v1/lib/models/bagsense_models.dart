@@ -62,7 +62,7 @@ class PackingList {
 }
 
 /// Activity log entry types shown on the Settings screen.
-enum LogType { scan, missing, added, pocket }
+enum LogType { scan, missing, added, pocket, removed }
 
 class LogEntry {
   const LogEntry({required this.type, required this.time, this.itemName, this.present, this.total});

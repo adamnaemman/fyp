@@ -4,6 +4,7 @@ import '../l10n.dart';
 import '../models/item.dart';
 import '../state/app_state.dart';
 import '../theme.dart';
+import '../widgets/confirm_remove.dart';
 import '../widgets/common.dart';
 
 /// v5 screen "2b · Butiran tag".
@@ -93,6 +94,18 @@ class ItemDetailScreen extends StatelessWidget {
                       primary: false,
                       icon: Icons.edit_location_alt_rounded,
                       onTap: () => showPocketPicker(context, state, item.name),
+                    ),
+                    const SizedBox(height: 10),
+                    PillButton(
+                      label: state.t('item.remove'),
+                      primary: false,
+                      icon: Icons.delete_outline_rounded,
+                      onTap: () async {
+                        final bool ok = await confirmRemoveItem(context, state, item.name);
+                        if (!ok || !context.mounted) return;
+                        state.removeItem(item.name);
+                        Navigator.of(context).pop();
+                      },
                     ),
                   ],
                 ),

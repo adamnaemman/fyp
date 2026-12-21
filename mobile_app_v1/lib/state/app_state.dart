@@ -56,7 +56,7 @@ class AppState extends ChangeNotifier {
   bool _searching = false;
   bool _inventoryBusy = false;
   bool _hasRound = false;
-  String _lang = L.bm;
+  String _lang = L.en;
   bool _tourSeen = false;
   Completer<void>? _roundWaiter;
 
@@ -317,6 +317,29 @@ class AppState extends ChangeNotifier {
     _trimLog();
     _notify();
     return item;
+  }
+
+  /// Removes an item from the catalogue, every packing list, and its saved
+  /// last-seen location. Returns false if no item with that name exists.
+  bool removeItem(String name) {
+    final int idx = _items.indexWhere((Item i) => i.name == name);
+    if (idx < 0) return false;
+    _items.removeAt(idx);
+    _lastSeen.remove(name);
+    for (int li = 0; li < _lists.length; li++) {
+      final PackingList l = _lists[li];
+      if (l.items.contains(name)) {
+        _lists[li] = l.copyWith(
+          items: l.items.where((String n) => n != name).toList(growable: false),
+          lastUsed: _clock(),
+        );
+      }
+    }
+    _log.insert(0, LogEntry(type: LogType.removed, time: _clock(), itemName: name));
+    _trimLog();
+    unawaited(_service.setExpected(_items));
+    _notify();
+    return true;
   }
 
   PackingList addList(String name) {

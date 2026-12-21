@@ -29,60 +29,62 @@ Future<void> _pumpToHome(WidgetTester tester, AppState state) async {
   await tester.pumpWidget(BagSenseApp(state: state));
   await tester.pump(const Duration(milliseconds: 1600));
   await tester.pump();
-  // Welcome screen: tap GET STARTED, then skip the tour.
-  await tester.tap(find.text('MULA SEKARANG'));
+  // Welcome screen (English): tap GET STARTED, then skip the tour.
+  await tester.tap(find.text('GET STARTED'));
   await tester.pump();
   await tester.pump(const Duration(milliseconds: 300));
-  if (find.text('Langkau').evaluate().isNotEmpty) {
-    await tester.tap(find.text('Langkau'));
+  if (find.text('Skip').evaluate().isNotEmpty) {
+    await tester.tap(find.text('Skip'));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 300));
   }
 }
 
 void main() {
-  testWidgets('Splash -> welcome -> shell dengan navbar 4 tab', (WidgetTester tester) async {
+  testWidgets('app mula dalam English: splash -> welcome -> shell 4 tab', (WidgetTester tester) async {
     final AppState state = _newState();
     addTearDown(state.dispose);
     _setupPhone(tester);
+    expect(state.lang, 'EN');
 
     await tester.pumpWidget(BagSenseApp(state: state));
-    expect(find.text('MULA SEKARANG'), findsNothing); // still on splash
+    expect(find.text('GET STARTED'), findsNothing); // still on splash
     await tester.pump(const Duration(milliseconds: 1600));
     await tester.pump();
-    expect(find.text('MULA SEKARANG'), findsOneWidget);
+    expect(find.text('GET STARTED'), findsOneWidget);
 
-    await tester.tap(find.text('MULA SEKARANG'));
+    await tester.tap(find.text('GET STARTED'));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 300));
     // Tour bubble step 1 appears over the shell.
     expect(find.text('1/4'), findsOneWidget);
-    await tester.tap(find.text('Langkau'));
+    await tester.tap(find.text('Skip'));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 300));
     expect(find.text('SCAN FOR BAGSENSE'), findsOneWidget);
-    expect(find.text('Beg'), findsOneWidget);
-    expect(find.text('Senarai'), findsOneWidget);
-    expect(find.text('Cari'), findsOneWidget);
-    expect(find.text('Tetapan'), findsOneWidget);
+    expect(find.text('Bag'), findsOneWidget);
+    expect(find.text('Lists'), findsOneWidget);
+    expect(find.text('Find'), findsOneWidget);
+    expect(find.text('Settings'), findsOneWidget);
   });
 
-  testWidgets('Tukar bahasa BM -> EN di Tetapan', (WidgetTester tester) async {
+  testWidgets('Tukar bahasa EN -> BM di Settings', (WidgetTester tester) async {
     final AppState state = _newState();
     addTearDown(state.dispose);
     _setupPhone(tester);
     await _pumpToHome(tester, state);
 
-    state.setLanguage('EN');
-    await tester.pump();
-    expect(find.text('Settings'), findsOneWidget);
-    expect(find.text('Lists'), findsOneWidget);
-
     await tester.tap(find.text('Settings'));
     await tester.pumpAndSettle();
     expect(find.text('Language'), findsOneWidget);
-    expect(find.text('BM'), findsOneWidget);
-    expect(find.text('EN'), findsOneWidget);
+    await tester.tap(find.text('BM'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 200));
+    expect(find.text('Tetapan'), findsWidgets);
+    expect(find.text('Bahasa'), findsOneWidget);
+    state.setLanguage('EN');
+    await tester.pump();
+    expect(find.text('Settings'), findsWidgets);
   });
 
   testWidgets('Scan -> connect -> scan -> checklist 5 of 6 (Charger hilang)', (WidgetTester tester) async {
@@ -98,7 +100,7 @@ void main() {
     await _advance(tester, 1900);
     await tester.pumpAndSettle();
     expect(state.isConnected, isTrue);
-    expect(find.text('Beg disambung'), findsOneWidget);
+    expect(find.text('Bag connected'), findsOneWidget);
 
     // second SCAN: inventory round, opens the Checklist
     await tester.tap(find.text('SCAN FOR BAGSENSE'));
@@ -107,14 +109,14 @@ void main() {
     await _advance(tester, 1500);
     await tester.pumpAndSettle();
 
-    expect(find.text('Senarai'), findsWidgets);
-    expect(find.text('5 daripada 6 ada'), findsOneWidget);
+    expect(find.text('Checklist'), findsOneWidget);
+    expect(find.text('5 of 6 present'), findsOneWidget);
     expect(find.text('Wallet'), findsOneWidget);
     expect(find.text('Charger'), findsOneWidget);
-    expect(find.text('tiada'), findsOneWidget);
+    expect(find.text('missing'), findsWidgets);
   });
 
-  test('AppState: addItem, addList dan toggleListItem berfungsi', () async {
+  test('AppState: addItem, removeItem, addList dan toggleListItem berfungsi', () async {
     final AppState state = AppState(service: MockBleService());
     addTearDown(state.dispose);
 
@@ -122,6 +124,13 @@ void main() {
     expect(item, isNotNull);
     expect(state.itemByName('Umbrella'), isNotNull);
     expect(state.listById('daily')!.items.contains('Umbrella'), isTrue);
+
+    // removeItem drops it from the catalogue and from every list.
+    expect(state.removeItem('Umbrella'), isTrue);
+    expect(state.itemByName('Umbrella'), isNull);
+    expect(state.listById('daily')!.items.contains('Umbrella'), isFalse);
+    expect(state.log.first.type, LogType.removed);
+    expect(state.removeItem('Umbrella'), isFalse);
 
     final list = state.addList('Balik kampung');
     expect(state.lists.any((l) => l.id == list.id), isTrue);

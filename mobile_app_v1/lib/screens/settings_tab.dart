@@ -26,6 +26,8 @@ class SettingsTab extends StatelessWidget {
         return state.t('settings.evAdded', args: <String, String>{'name': e.itemName ?? ''});
       case LogType.pocket:
         return '${e.itemName ?? ''} · ${state.t('item.pocket')} ${state.t('lastSeen.saved').toLowerCase()}';
+      case LogType.removed:
+        return state.t('settings.evRemoved', args: <String, String>{'name': e.itemName ?? ''});
     }
   }
 
@@ -117,7 +119,7 @@ class SettingsTab extends StatelessWidget {
             children: [
               Kicker(state.t('settings.diag')),
               const SizedBox(height: 6),
-              InfoRow(label: state.t('settings.version'), value: '1.1.2 (build 6)'),
+              InfoRow(label: state.t('settings.version'), value: '1.1.3 (build 7)'),
               InfoRow(
                 label: state.t('settings.bluetooth'),
                 value: state.isConnected ? state.t('settings.connected') : state.t('settings.disconnected'),

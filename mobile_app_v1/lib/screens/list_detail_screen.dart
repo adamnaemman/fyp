@@ -5,6 +5,7 @@ import '../models/item.dart';
 import '../state/app_state.dart';
 import '../theme.dart';
 import 'add_item_sheet.dart';
+import '../widgets/confirm_remove.dart';
 
 /// v5 screen "5b · Butiran senarai": items grouped by category with switches.
 class ListDetailScreen extends StatelessWidget {
@@ -54,8 +55,14 @@ class ListDetailScreen extends StatelessWidget {
                             for (final Item it in byCat[c]!)
                               Padding(
                                 padding: const EdgeInsets.symmetric(vertical: 2),
-                                child: Row(
-                                  children: [
+                                child: GestureDetector(
+                                  behavior: HitTestBehavior.opaque,
+                                  onLongPress: () async {
+                                    final bool ok = await confirmRemoveItem(context, state, it.name);
+                                    if (ok) state.removeItem(it.name);
+                                  },
+                                  child: Row(
+                                    children: [
                                     Expanded(
                                       child: Column(
                                         crossAxisAlignment: CrossAxisAlignment.start,
@@ -78,7 +85,8 @@ class ListDetailScreen extends StatelessWidget {
                                       activeThumbColor: BS.coral,
                                       onChanged: (_) => state.toggleListItem(list.id, it.name),
                                     ),
-                                  ],
+                                    ],
+                                  ),
                                 ),
                               ),
                           ],
