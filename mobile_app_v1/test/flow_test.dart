@@ -30,7 +30,14 @@ Future<void> _advance(WidgetTester tester, int ms) async {
 }
 
 AppState _mockState() {
-  final AppState s = AppState(service: MockBleService());
+  final AppState s = AppState(
+    service: MockBleService(),
+    // Location granted so the startup gate lands on Home (simulator mode
+    // never needs Nearby devices).
+    permissions: SimulatedPermissionService(initial: <AppPerm, PermStatus>{
+      AppPerm.location: PermStatus.granted,
+    }),
+  );
   s.completeOnboarding();
   return s;
 }
@@ -62,6 +69,8 @@ void main() {
     final AppState s = _mockState();
     addTearDown(s.dispose);
     await tester.pumpWidget(BagSenseApp(state: s));
+    await tester.pump(const Duration(milliseconds: 1600));
+    await tester.pumpAndSettle();
     await tester.pumpAndSettle();
 
     // Tab 1 (Beg) when disconnected: connection prompt (checklist appears once connected)
@@ -105,6 +114,8 @@ void main() {
     final AppState s = _mockState();
     addTearDown(s.dispose);
     await tester.pumpWidget(BagSenseApp(state: s));
+    await tester.pump(const Duration(milliseconds: 1600));
+    await tester.pumpAndSettle();
     await tester.pumpAndSettle();
     expect(find.text('SCAN FOR BAGSENSE'), findsOneWidget);
     expect(find.text('SCAN NOW'), findsNothing);
@@ -148,6 +159,8 @@ void main() {
     final AppState s = _mockState();
     addTearDown(s.dispose);
     await tester.pumpWidget(BagSenseApp(state: s));
+    await tester.pump(const Duration(milliseconds: 1600));
+    await tester.pumpAndSettle();
     await tester.pumpAndSettle();
 
     // connect
@@ -269,6 +282,8 @@ void main() {
     s.applyScenario('foreign_tag');
     expect(s.hasForeignTag, isTrue);
     await tester.pumpWidget(BagSenseApp(state: s));
+    await tester.pump(const Duration(milliseconds: 1600));
+    await tester.pumpAndSettle();
     await tester.pumpAndSettle();
     await tester.drag(find.byType(ListView).first, const Offset(0, -300));
     await tester.pumpAndSettle();
@@ -298,6 +313,8 @@ void main() {
     addTearDown(s.dispose);
     await s.refreshPermissions();
     await tester.pumpWidget(BagSenseApp(state: s));
+    await tester.pump(const Duration(milliseconds: 1600));
+    await tester.pumpAndSettle();
     await tester.pumpAndSettle();
 
     await tester.tap(find.text('SCAN FOR BAGSENSE'));

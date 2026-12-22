@@ -1,12 +1,20 @@
 import 'package:bagsense_app/main.dart';
 import 'package:bagsense_app/services/mock_ble_service.dart';
+import 'package:bagsense_app/services/permission_service.dart';
 import 'package:bagsense_app/state/app_state.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 /// Widget tests for the v5 FigCraft-aligned flow. The default
 /// [MockBleService] keeps the app usable without hardware.
-AppState _newState() => AppState(service: MockBleService());
+AppState _newState() => AppState(
+      service: MockBleService(),
+      // Simulator mode: only Location is required at startup — pre-granted so
+      // tests land on Home after onboarding.
+      permissions: SimulatedPermissionService(initial: <AppPerm, PermStatus>{
+        AppPerm.location: PermStatus.granted,
+      }),
+    );
 
 void _setupPhone(WidgetTester tester) {
   tester.view.physicalSize = const Size(390, 844);
@@ -24,13 +32,11 @@ Future<void> _advance(WidgetTester tester, int ms) async {
   }
 }
 
-/// First run (English): splash -> 0a Permissions -> 0b Welcome ->
-/// 0c System permission -> shell.
+/// Start order (English): splash (always, >= 1.5 s) -> onboarding slider
+/// (first launch) -> permission gate (skipped when granted) -> shell.
 Future<void> _pumpToHome(WidgetTester tester, AppState state) async {
   await tester.pumpWidget(BagSenseApp(state: state));
-  await tester.pump(const Duration(milliseconds: 1400));
-  await tester.pumpAndSettle();
-  await tester.tap(find.text('ALLOW ALL'));
+  await tester.pump(const Duration(milliseconds: 1600));
   await tester.pumpAndSettle();
   // Onboarding slider: page 1 NEXT -> page 2 NEXT -> page 3 GET STARTED.
   await tester.tap(find.text('NEXT'));
@@ -39,30 +45,29 @@ Future<void> _pumpToHome(WidgetTester tester, AppState state) async {
   await tester.pumpAndSettle();
   await tester.tap(find.text('GET STARTED'));
   await tester.pumpAndSettle();
-  await tester.tap(find.text('CONTINUE'));
-  await tester.pumpAndSettle();
 }
 
 void main() {
-  testWidgets('first run: splash -> izin akses -> welcome -> izin sistem -> shell', (WidgetTester tester) async {
+  testWidgets('first run: splash -> onboarding slider -> shell (no permission screen in simulator)',
+      (WidgetTester tester) async {
     final AppState state = _newState();
     addTearDown(state.dispose);
     _setupPhone(tester);
     expect(state.lang, 'EN');
 
+    // Splash is always shown first.
     await tester.pumpWidget(BagSenseApp(state: state));
-    expect(find.text('Permissions'), findsNothing); // still on splash
-    await tester.pump(const Duration(milliseconds: 1400));
+    expect(find.text('HOW TO USE · 3 STEPS'), findsNothing);
+    expect(find.text('Permissions'), findsNothing);
+    await tester.pump(const Duration(milliseconds: 1000));
+    await tester.pumpAndSettle();
+    expect(find.text('HOW TO USE · 3 STEPS'), findsNothing); // still on splash (1.5 s minimum)
+    await tester.pump(const Duration(milliseconds: 700));
     await tester.pumpAndSettle();
 
-    // 0a · Izin akses (EN)
-    expect(find.text('Permissions'), findsOneWidget);
-    expect(find.text('BagSense needs 2 permissions'), findsOneWidget);
-    await tester.tap(find.text('ALLOW ALL'));
-    await tester.pumpAndSettle();
-
-    // 0b · Selamat datang (page 1 of the 3-page slider)
+    // Onboarding comes BEFORE any permissions screen.
     expect(find.text('HOW TO USE · 3 STEPS'), findsOneWidget);
+    expect(find.text('Permissions'), findsNothing);
     expect(find.text('NEXT'), findsOneWidget);
     expect(find.text('GET STARTED'), findsNothing);
     await tester.tap(find.text('NEXT'));
@@ -72,17 +77,13 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('PERMISSIONS'), findsOneWidget);
     expect(find.text('GET STARTED'), findsOneWidget);
-    await tester.tap(find.text('GET STARTED'));
-    await tester.pumpAndSettle();
 
-    // 0c · Izin sistem (real status rows, no imitation dialog)
-    expect(find.text('System permission'), findsOneWidget);
-    expect(find.text('Real permission status'), findsOneWidget);
-    expect(find.text('ACTIVE'), findsWidgets);
-    await tester.tap(find.text('CONTINUE'));
+    // GET STARTED requests the permissions; granted → permissions screen skipped.
+    await tester.tap(find.text('GET STARTED'));
     await tester.pumpAndSettle();
     expect(state.onboarded, isTrue);
     expect(state.gpsGranted, isTrue);
+    expect(find.text('ALLOW ALL'), findsNothing);
 
     // Shell — 4 tabs + Connect screen
     expect(find.text('SCAN FOR BAGSENSE'), findsOneWidget);
@@ -171,6 +172,7 @@ void main() {
     _setupPhone(tester);
     state.completeOnboarding();
     await tester.pumpWidget(BagSenseApp(state: state));
+    await tester.pump(const Duration(milliseconds: 1600));
     await tester.pumpAndSettle();
 
     // Cari tab -> hub -> find in bag (2h)
@@ -199,13 +201,12 @@ void main() {
     _setupPhone(tester);
     state.completeOnboarding();
     await tester.pumpWidget(BagSenseApp(state: state));
+    await tester.pump(const Duration(milliseconds: 1600));
     await tester.pumpAndSettle();
 
     await tester.tap(find.byIcon(Icons.settings_rounded));
     await tester.pumpAndSettle();
-    await tester.drag(find.byType(ListView).first, const Offset(0, -3000));
-    await tester.pumpAndSettle();
-    await tester.ensureVisible(find.text('ABOUT THE APP'));
+    await tester.scrollUntilVisible(find.text('ABOUT THE APP'), 400, scrollable: find.byType(Scrollable).last);
     await tester.pumpAndSettle();
     await tester.tap(find.text('ABOUT THE APP'));
     await tester.pumpAndSettle();

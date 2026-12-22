@@ -3,6 +3,8 @@
 
 import 'dart:typed_data';
 
+import 'item.dart';
+
 /// Editable draft used by the AI review (5e), item form (5f), bulk review (5g)
 /// and saved screen (5h) before an item is committed to the catalogue.
 class ItemDraft {
@@ -39,7 +41,11 @@ class LastSeenLocation {
     this.reasonSeconds = 15,
     this.distanceKm = 1.2,
     this.approximate = false,
+    this.bagId = kDefaultBagId,
   });
+
+  /// Which bag the missing item belongs to.
+  final String bagId;
 
   /// True when the checkpoint came from an Approximate location grant or a
   /// low-accuracy fix — the UI must warn that it can be off by more than 1 km.
@@ -75,7 +81,11 @@ class PackingList {
     this.key,
     this.active = false,
     this.lastUsed,
+    this.bagId = kDefaultBagId,
   });
+
+  /// Which bag this list belongs to.
+  final String bagId;
 
   final String id;
 
@@ -98,6 +108,7 @@ class PackingList {
   }) {
     return PackingList(
       id: id,
+      bagId: bagId,
       name: name ?? this.name,
       key: key,
       items: items ?? this.items,
@@ -114,12 +125,22 @@ class PocketMove {
   final DateTime time;
 }
 
-/// A phone seen during a scan (screen "1 · Connect").
+/// A phone seen during a scan (screen "1 · Connect" / "Nearby bags").
 class NearbyDevice {
-  const NearbyDevice({required this.name, required this.lastSeen, this.paired = false});
+  const NearbyDevice({
+    required this.name,
+    required this.lastSeen,
+    this.paired = false,
+    this.inRange = true,
+  });
+
   final String name;
   final DateTime lastSeen;
   final bool paired;
+
+  /// True when the last discovery found this bag (green dot); false shows
+  /// "last seen X ago" (grey dot).
+  final bool inRange;
 }
 
 /// Activity log entry types shown on the History screen.
@@ -135,7 +156,11 @@ class LogEntry {
     this.pocket,
     this.zipOpen,
     this.note,
+    this.bagId = kDefaultBagId,
   });
+
+  /// Which bag this history entry belongs to.
+  final String bagId;
 
   final LogType type;
   final DateTime time;

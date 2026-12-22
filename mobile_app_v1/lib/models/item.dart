@@ -1,3 +1,10 @@
+/// One bag's data is keyed by its BLE id (e.g. `BagSense-68CC`). The simulator
+/// seeds two bags; this is the default one (existing data was migrated here).
+const String kDefaultBagId = 'BagSense-68CC';
+
+/// The second simulator bag.
+const String kSecondBagId = 'BagSense-9A99';
+
 /// One tagged item inside the bag (or expected to be there).
 ///
 /// The model has no UI logic; formatting is done in widgets so each displayed
@@ -16,7 +23,11 @@ class Item {
     this.size,
     this.color,
     this.registeredAt,
+    this.bagId = kDefaultBagId,
   });
+
+  /// Which bag this item belongs to (the BLE device id).
+  final String bagId;
 
   final String id;
   final String name;
@@ -63,9 +74,11 @@ class Item {
     String? size,
     String? color,
     DateTime? registeredAt,
+    String? bagId,
   }) {
     return Item(
       id: id ?? this.id,
+      bagId: bagId ?? this.bagId,
       name: name ?? this.name,
       epc: epc ?? this.epc,
       pocket: pocket ?? this.pocket,

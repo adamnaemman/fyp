@@ -5,6 +5,7 @@ import 'package:image_picker/image_picker.dart';
 
 import '../services/ai_autofill_service.dart';
 import '../services/permission_service.dart';
+import '../services/suggestion_service.dart';
 import '../state/app_state.dart';
 import '../theme.dart';
 import '../widgets/nav_bar.dart';
@@ -82,45 +83,132 @@ class AddItemChooser extends StatelessWidget {
     );
   }
 
+  /// F9: tapping a suggested chip pre-fills name + category and continues to
+  /// tag registration (EPC) on the item form — manual and photo stay available.
+  void _pickSuggested(BuildContext context, SuggestionCandidate c) {
+    Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => ItemFormScreen(
+          state: state,
+          listId: listId,
+          draft: ItemDraft(name: c.name, category: c.category, epc: state.repo.nextDemoEpc()),
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     return BgScaffold(
       bottom: BottomNav(state: state, active: 0),
       child: Stack(
         children: <Widget>[
-          ListView(
-            padding: const EdgeInsets.fromLTRB(24, 8, 24, 24),
-            children: <Widget>[
-              ScreenHeader(
-                title: state.t('add.title'),
-                subtitle: state.t('add.sub'),
-                titleSize: 27,
-                onBack: () => Navigator.of(context).maybePop(),
-              ),
-              const SizedBox(height: 12),
-              _Option(
-                icon: Icons.photo_camera_rounded,
-                title: state.t('add.camera'),
-                subtitle: state.t('add.cameraSub'),
-                onTap: () => _photo(context, ImageSource.camera),
-              ),
-              const SizedBox(height: 10),
-              _Option(
-                icon: Icons.photo_library_rounded,
-                title: state.t('add.gallery'),
-                subtitle: state.t('add.gallerySub'),
-                onTap: () => _photo(context, ImageSource.gallery),
-              ),
-              const SizedBox(height: 10),
-              _Option(
-                icon: Icons.edit_note_rounded,
-                title: state.t('add.manual'),
-                subtitle: state.t('add.manualSub'),
-                onTap: () => _manual(context),
-              ),
-            ],
+          ListenableBuilder(
+            listenable: state,
+            builder: (BuildContext context, _) {
+              final SuggestionResult res = state.suggestionsFor(listId);
+              return ListView(
+                padding: const EdgeInsets.fromLTRB(24, 8, 24, 24),
+                children: <Widget>[
+                  ScreenHeader(
+                    title: state.t('add.title'),
+                    subtitle: state.t('add.sub'),
+                    titleSize: 27,
+                    onBack: () => Navigator.of(context).maybePop(),
+                  ),
+                  if (res.items.isNotEmpty) ...<Widget>[
+                    const SizedBox(height: 14),
+                    Kicker(state.t('suggest.title')),
+                    const SizedBox(height: 8),
+                    Wrap(
+                      spacing: 8,
+                      runSpacing: 8,
+                      children: <Widget>[
+                        for (final SuggestionCandidate c in res.items)
+                          _SuggestChip(
+                            candidate: c,
+                            onTap: () => _pickSuggested(context, c),
+                            onDismiss: () => state.dismissSuggestion(c.name),
+                          ),
+                      ],
+                    ),
+                    const SizedBox(height: 6),
+                    Text(
+                      res.coldStart ? state.t('suggest.starter') : state.t('suggest.basedOn'),
+                      style: const TextStyle(fontSize: 12, color: BS.ink2),
+                    ),
+                  ],
+                  const SizedBox(height: 12),
+                  _Option(
+                    icon: Icons.photo_camera_rounded,
+                    title: state.t('add.camera'),
+                    subtitle: state.t('add.cameraSub'),
+                    onTap: () => _photo(context, ImageSource.camera),
+                  ),
+                  const SizedBox(height: 10),
+                  _Option(
+                    icon: Icons.photo_library_rounded,
+                    title: state.t('add.gallery'),
+                    subtitle: state.t('add.gallerySub'),
+                    onTap: () => _photo(context, ImageSource.gallery),
+                  ),
+                  const SizedBox(height: 10),
+                  _Option(
+                    icon: Icons.edit_note_rounded,
+                    title: state.t('add.manual'),
+                    subtitle: state.t('add.manualSub'),
+                    onTap: () => _manual(context),
+                  ),
+                ],
+              );
+            },
           ),
           const Sparkles(),
+        ],
+      ),
+    );
+  }
+}
+
+/// One local suggestion chip: item name + small "x" to dismiss it.
+class _SuggestChip extends StatelessWidget {
+  const _SuggestChip({required this.candidate, required this.onTap, required this.onDismiss});
+
+  final SuggestionCandidate candidate;
+  final VoidCallback onTap;
+  final VoidCallback onDismiss;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      key: ValueKey<String>('suggest-${candidate.name}'),
+      decoration: BoxDecoration(
+        color: BS.peach,
+        borderRadius: BorderRadius.circular(999),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: <Widget>[
+          InkWell(
+            onTap: onTap,
+            borderRadius: BorderRadius.circular(999),
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(14, 8, 6, 8),
+              child: Text(
+                candidate.name,
+                style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: BS.ink),
+              ),
+            ),
+          ),
+          InkWell(
+            key: ValueKey<String>('suggest-dismiss-${candidate.name}'),
+            onTap: onDismiss,
+            borderRadius: BorderRadius.circular(999),
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(2, 6, 10, 6),
+              child: Icon(Icons.close_rounded, size: 14, color: BS.ink2),
+            ),
+          ),
         ],
       ),
     );

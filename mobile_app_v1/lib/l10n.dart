@@ -79,8 +79,15 @@ class L {
     'perm.needed': <String>['PERLU', 'NEEDED'],
     'perm.why': <String>['KENAPA PERLU?', 'WHY NEEDED?'],
     'perm.why.body': <String>[
-      'Bluetooth untuk baca tag dalam beg. GPS untuk simpan lokasi terakhir bila barang hilang. Semua data kekal dalam phone — tiada internet.',
-      'Bluetooth reads tags in the bag. GPS saves the last location when an item goes missing. All data stays on the phone — no internet.',
+      'Bluetooth untuk baca tag dalam beg. GPS untuk simpan lokasi terakhir bila barang hilang.',
+      'Bluetooth reads tags in the bag. GPS saves the last location when an item goes missing.',
+    ],
+    'perm.granted': <String>['DIBERIKAN', 'GRANTED'],
+    'perm.denied': <String>['DITOLAK', 'DENIED'],
+    'perm.notNeeded': <String>['TIDAK DIPERLUKAN', 'NOT NEEDED'],
+    'perm.stayNote': <String>[
+      'Barang, senarai, checkpoint dan sejarah kekal dalam phone. Hanya gambar barang (auto-fill) atau mesej Assistant dihantar melalui proksi BagSense apabila anda guna ciri itu.',
+      'Items, lists, checkpoints and history stay on the phone. Only an item photo (auto-fill) or an Assistant message is sent via the BagSense proxy when you use those features.',
     ],
     'perm.allowAll': <String>['BENARKAN SEMUA', 'ALLOW ALL'],
     'perm.notNow': <String>['NANTI SAHAJA', 'NOT NOW'],
@@ -242,6 +249,21 @@ class L {
     'status.scanTimeout': <String>['Tiada jawapan daripada beg.', 'No answer from the bag.'],
     'dev.lastAgo': <String>['terakhir {t}', 'last {t}'],
     'dev.minAgo': <String>['{n} min lalu', '{n} min ago'],
+    // ------------------------------------------------- nearby bags (P3/P4)
+    'nearby.title': <String>['BEG BERDEKATAN', 'NEARBY BAGS'],
+    'nearby.inRange': <String>['Dalam julat', 'In range'],
+    'nearby.refresh': <String>['Muat semula senarai beg', 'Refresh nearby bags'],
+    'nearby.rename': <String>['Namakan semula', 'Rename'],
+    'nearby.forget': <String>['Lupakan', 'Forget'],
+    'nearby.renameTitle': <String>['Nama untuk beg ini', 'Name this bag'],
+    'nearby.renameHint': <String>['cth. Beg kuliah', 'e.g. Class bag'],
+    'nearby.save': <String>['SIMPAN', 'SAVE'],
+    'nearby.cancel': <String>['BATAL', 'CANCEL'],
+    // ------------------------------------------------- add-item suggestions (F9)
+    'suggest.title': <String>['CADANGAN UNTUK ANDA', 'SUGGESTED FOR YOU'],
+    'suggest.basedOn': <String>['Berdasarkan barang yang kerap anda bawa', 'Based on items you often carry'],
+    'suggest.starter': <String>['Barang permulaan popular', 'Popular starter items'],
+    'suggest.dismiss': <String>['Buangkan cadangan', 'Dismiss suggestion'],
 
     // ---------------------------------------------------------------- 1b searching
     'searching.title': <String>['Mencari beg', 'Searching for bag'],
@@ -667,9 +689,12 @@ class L {
     ],
     'settings.permissionsTitle': <String>['KEBENARAN & DATA', 'PERMISSIONS & DATA'],
     'settings.permissionsBody': <String>[
-      'Bluetooth + GPS untuk lokasi terakhir. Tiada data ke internet — semua berlaku pada telefon.',
-      'Bluetooth + GPS for last-seen location. No data to the internet — everything stays on the phone.',
+      'Bluetooth + GPS untuk lokasi terakhir. Barang, senarai, checkpoint dan sejarah kekal dalam phone; hanya gambar barang (auto-fill) atau mesej Assistant dihantar melalui proksi BagSense apabila anda guna ciri itu.',
+      'Bluetooth + GPS for last-seen location. Items, lists, checkpoints and history stay on the phone; only an item photo (auto-fill) or an Assistant message is sent via the BagSense proxy when you use those features.',
     ],
+    'settings.introTitle': <String>['INTRO', 'INTRO'],
+    'settings.introBody': <String>['Tunjuk semula slider pengenalan 3 halaman.', 'Show the 3-page onboarding slider again.'],
+    'settings.introButton': <String>['TUNJUK INTRO SEMULA', 'SHOW INTRO AGAIN'],
     'settings.aboutTitle': <String>['TENTANG APP', 'ABOUT THE APP'],
     'settings.about': <String>[
       'BagSense ialah app companion untuk beg pintar. FYP1 fokus pada app (M1) dan auto-fill nama + kategori dengan AI (M2). Modul RFID (YRM100 + ESP32-S3, M3) ditangguh ke FYP2.',

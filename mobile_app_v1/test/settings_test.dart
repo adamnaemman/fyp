@@ -155,6 +155,8 @@ void main() {
       s.completeOnboarding();
       await s.refreshPermissions();
       await tester.pumpWidget(MaterialApp(theme: buildTheme(), home: BagSenseApp(state: s)));
+      await tester.pump(const Duration(milliseconds: 1600));
+      await tester.pumpAndSettle();
       await tester.pumpAndSettle();
       await tester.tap(find.byIcon(Icons.settings_rounded));
       await tester.pumpAndSettle();
@@ -187,13 +189,17 @@ void main() {
       // MockBleService = simulator mode.
       final AppState s = AppState(
         service: MockBleService(),
-        permissions: FakePermissionService(),
+        permissions: FakePermissionService(statuses: <AppPerm, PermStatus>{
+          AppPerm.location: PermStatus.granted,
+        }),
         location: FakeLocationService(),
       );
       addTearDown(s.dispose);
       s.completeOnboarding();
       await s.refreshPermissions();
       await tester.pumpWidget(MaterialApp(theme: buildTheme(), home: BagSenseApp(state: s)));
+      await tester.pump(const Duration(milliseconds: 1600));
+      await tester.pumpAndSettle();
       await tester.pumpAndSettle();
       await tester.tap(find.byIcon(Icons.settings_rounded));
       await tester.pumpAndSettle();
@@ -249,6 +255,8 @@ void main() {
       s.completeOnboarding();
       await s.refreshPermissions();
       await tester.pumpWidget(MaterialApp(theme: buildTheme(), home: BagSenseApp(state: s)));
+      await tester.pump(const Duration(milliseconds: 1600));
+      await tester.pumpAndSettle();
       await tester.pumpAndSettle();
       await tester.tap(find.text('SCAN FOR BAGSENSE'));
       await tester.pumpAndSettle();
@@ -264,6 +272,8 @@ void main() {
     s.completeOnboarding();
     await s.refreshPermissions();
     await tester.pumpWidget(MaterialApp(theme: buildTheme(), home: BagSenseApp(state: s)));
+    await tester.pump(const Duration(milliseconds: 1600));
+    await tester.pumpAndSettle();
     await tester.pumpAndSettle();
     expect(find.textContaining('Wi-Fi'), findsNothing);
     expect(find.textContaining('Sync Wi-Fi'), findsNothing);

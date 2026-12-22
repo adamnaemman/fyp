@@ -17,11 +17,12 @@ import '../services/location_service.dart';
 import '../services/mock_ble_service.dart';
 import '../services/notification_service.dart';
 import '../services/permission_service.dart';
+import '../services/suggestion_service.dart';
 
 export '../models/bagsense_models.dart';
 
 /// App version shown on the Settings screen (kept in sync with pubspec.yaml).
-const String kAppVersion = '1.3.1';
+const String kAppVersion = '1.4.0';
 
 /// Single state layer for the UI: language, onboarding, permissions, BLE
 /// connection and GPS checkpoints. All item / list / round / log / last-seen
@@ -113,6 +114,9 @@ class AppState extends ChangeNotifier {
   /// or, when nothing was selected, the device the last scan actually found.
   String? _selectedDevice;
   Completer<void>? _roundWaiter;
+  bool _nearbyBusy = false;
+  bool _refreshingNearby = false;
+  bool _introRequested = false;
 
   // ------------------------------------------------------------- getters
   String get lang => _lang;
@@ -155,6 +159,45 @@ class AppState extends ChangeNotifier {
   DateTime get now => _clock();
   String? get selectedDevice => _selectedDevice;
   String get connectedDeviceName => _selectedDevice ?? 'BagSense';
+
+  /// The bag whose data every screen shows: the tapped/connected device, or
+  /// the default bag (existing data lives there) when nothing is selected.
+  String get selectedBagId => _selectedDevice ?? kDefaultBagId;
+
+  /// Custom label for a bag (null = show the id only).
+  String? bagLabel(String bagId) => _prefs.bagLabel(bagId);
+
+  /// "Trip bag (BagSense-9A99)" style heading part: label when set.
+  String bagTitle(String bagId) => _prefs.bagLabel(bagId) ?? bagId;
+
+  /// Nearby bags list (forgotten bags hidden).
+  List<NearbyDevice> get nearbyBags {
+    final Set<String> hidden = _prefs.forgottenBags.toSet();
+    return repo.nearbyDevices.where((NearbyDevice d) => !hidden.contains(d.name)).toList(growable: false);
+  }
+
+  bool get nearbyBusy => _nearbyBusy;
+
+  /// True while the "Show intro again" onboarding was requested from Settings.
+  bool get introRequested => _introRequested;
+
+  /// F9 — local suggestions for the Add item screen (bag-scoped history).
+  SuggestionResult get suggestions => suggestionsFor(null);
+
+  /// Same as [suggestions] but excluding the items of a specific list (the
+  /// list the new item is being added to); null = the active list.
+  SuggestionResult suggestionsFor(String? listId) {
+    final PackingList? target = listId == null ? activeList : listById(listId);
+    return SuggestionService.instance.suggest(
+      items: repo.items,
+      lists: repo.lists,
+      rounds: repo.rounds,
+      log: repo.log,
+      currentListItems: (target?.items ?? const <String>[]).toSet(),
+      dismissed: _prefs.dismissedSuggestions.toSet(),
+      now: _clock(),
+    );
+  }
 
   /// Persisted "GOT IT" for the Assistant AI-service notice.
   bool get assistantNoticeSeen => _prefs.assistantNoticeSeen;
@@ -232,8 +275,76 @@ class AppState extends ChangeNotifier {
   /// Marks onboarding done and persists it (first-launch flag).
   void completeOnboarding() {
     _onboarded = true;
+    _introRequested = false;
     unawaited(_prefs.setOnboardingDone());
     _notify();
+  }
+
+  /// Settings → "Show intro again": the root gate re-opens the onboarding
+  /// slider once (the saved flag itself stays true).
+  void requestIntro() {
+    _introRequested = true;
+    _notify();
+  }
+
+  /// Called by the root gate once the intro was shown again.
+  void clearIntroRequest() {
+    if (!_introRequested) return;
+    _introRequested = false;
+    _notify();
+  }
+
+  Future<void> dismissSuggestion(String name) async {
+    await _prefs.dismissSuggestion(name);
+    _notify();
+  }
+
+  Future<void> renameBag(String bagId, String label) async {
+    await _prefs.setBagLabel(bagId, label);
+    _notify();
+  }
+
+  /// Long-press → Forget: hides the bag from the nearby list and forgets its
+  /// label. If it was the selected bag, the default bag is shown again.
+  Future<void> forgetBag(String bagId) async {
+    await _prefs.forgetBag(bagId);
+    repo.removeDevice(bagId);
+    if (_selectedDevice == bagId) {
+      _selectedDevice = null;
+      repo.selectBag(kDefaultBagId);
+    }
+    _notify();
+  }
+
+  /// Re-runs discovery: simulator re-evaluates the seeded bags; real BLE does
+  /// a short scan (5 s). Updates every nearby row (in range / last seen X ago)
+  /// and NEVER connects or changes the selected bag.
+  Future<void> refreshNearby() async {
+    if (_nearbyBusy) return;
+    _nearbyBusy = true;
+    _notify();
+    _refreshingNearby = true;
+    try {
+      if (isSimulatorMode) {
+        await Future<void>.delayed(const Duration(milliseconds: 600));
+        repo.refreshNearbySimulator(_clock());
+      } else {
+        final Set<String> found = <String>{};
+        final StreamSubscription<String> sub =
+            _service.discoveredDevices.listen((String name) => found.add(name));
+        try {
+          await _service.scan().timeout(const Duration(seconds: 5));
+        } catch (_) {
+          // timeout: use whatever was discovered
+        }
+        await sub.cancel();
+        repo.applyNearbyScan(found, _clock());
+      }
+    } finally {
+      _refreshingNearby = false;
+      _nearbyBusy = false;
+      _notify();
+    }
   }
 
   void dismissAssistantNotice() {
@@ -350,6 +461,8 @@ class AppState extends ChangeNotifier {
     // For scan-any, _onDevice filled _selectedDevice with the found device;
     // for an explicit tap it kept the tapped id.
     final String? target = _selectedDevice;
+    // Every screen now reads the tapped bag's own data.
+    if (target != null) repo.selectBag(target);
     _searching = false;
     _notify();
     await _service.connect(deviceId: target);
@@ -543,10 +656,17 @@ class AppState extends ChangeNotifier {
   }
 
   void _onDevice(String name) {
+    // Nearby refresh only updates the rows — it never selects or connects.
+    if (_refreshingNearby) {
+      repo.addDevice(name, _clock(), paired: isConnected, inRange: true);
+      return;
+    }
     // Scan-any: the first device discovered becomes the selection. A device
     // the user tapped explicitly is never overwritten by scan results.
+    final bool wasNull = _selectedDevice == null;
     _selectedDevice ??= name;
-    repo.addDevice(name, _clock(), paired: isConnected);
+    if (wasNull) repo.selectBag(name);
+    repo.addDevice(name, _clock(), paired: isConnected, inRange: true);
     _notify();
   }
 

@@ -2,6 +2,7 @@ import 'package:bagsense_app/main.dart';
 import 'package:bagsense_app/screens/welcome_screen.dart';
 import 'package:bagsense_app/services/app_prefs.dart';
 import 'package:bagsense_app/services/mock_ble_service.dart';
+import 'package:bagsense_app/services/permission_service.dart';
 import 'package:bagsense_app/state/app_state.dart';
 import 'package:bagsense_app/theme.dart';
 import 'package:flutter/material.dart';
@@ -141,30 +142,35 @@ void main() {
   testWidgets('onboarding is shown only on first launch (flag persisted)', (WidgetTester tester) async {
     _phone(tester);
     final AppPrefs prefs = AppPrefs.memory();
+    FakePermissionService granted() => FakePermissionService(statuses: <AppPerm, PermStatus>{
+          AppPerm.location: PermStatus.granted,
+        });
 
-    // First launch: flag not set → onboarding flow shows the welcome slider.
-    final AppState first = AppState(service: MockBleService(), permissions: FakePermissionService(), prefs: prefs);
+    // First launch: flag not set → splash, then the onboarding slider.
+    final AppState first = AppState(service: MockBleService(), permissions: granted(), prefs: prefs);
     addTearDown(first.dispose);
     expect(first.onboarded, isFalse);
     expect(prefs.onboardingDone, isFalse);
 
     await tester.pumpWidget(BagSenseApp(state: first));
-    await tester.pump(const Duration(milliseconds: 1400));
+    await tester.pump(const Duration(milliseconds: 1600));
     await tester.pumpAndSettle();
-    // Splash → permissions page of the onboarding flow (not the home shell).
+    expect(find.text('HOW TO USE · 3 STEPS'), findsOneWidget);
     expect(find.text('SCAN FOR BAGSENSE'), findsNothing);
 
     first.completeOnboarding();
+    await tester.pumpAndSettle();
     expect(first.onboarded, isTrue);
     expect(prefs.onboardingDone, isTrue);
-    await tester.pumpAndSettle();
     expect(find.text('SCAN FOR BAGSENSE'), findsOneWidget);
 
-    // Next launch with the same store: straight to the home shell.
-    final AppState second = AppState(service: MockBleService(), permissions: FakePermissionService(), prefs: prefs);
+    // Next launch with the same store: splash still shows, onboarding is skipped.
+    final AppState second = AppState(service: MockBleService(), permissions: granted(), prefs: prefs);
     addTearDown(second.dispose);
     expect(second.onboarded, isTrue);
     await tester.pumpWidget(BagSenseApp(state: second));
+    expect(find.text('HOW TO USE · 3 STEPS'), findsNothing);
+    await tester.pump(const Duration(milliseconds: 1600));
     await tester.pumpAndSettle();
     expect(find.text('SCAN FOR BAGSENSE'), findsOneWidget);
     expect(find.text('HOW TO USE · 3 STEPS'), findsNothing);

@@ -176,6 +176,24 @@ class SettingsTab extends StatelessWidget {
                 ),
                 const SizedBox(height: 8),
                 _Section(
+                  title: state.t('settings.introTitle'),
+                  children: <Widget>[
+                    Text(
+                      state.t('settings.introBody'),
+                      style: const TextStyle(fontSize: 12, color: BS.ink2, height: 1.5),
+                    ),
+                    const SizedBox(height: 8),
+                    PillButton(
+                      label: state.t('settings.introButton'),
+                      primary: false,
+                      height: 44,
+                      fontSize: 12,
+                      onTap: state.requestIntro,
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 8),
+                _Section(
                   title: state.t('settings.permissionsTitle'),
                   onTap: () => Navigator.of(context).push(
                     MaterialPageRoute<void>(

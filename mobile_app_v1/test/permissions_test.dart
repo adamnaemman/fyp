@@ -67,8 +67,9 @@ void main() {
 
       await _pump(tester, s, PermissionsScreen(state: s, onNext: () {}));
 
-      expect(find.text('ACTIVE'), findsNWidgets(2));
+      expect(find.text('GRANTED'), findsNWidgets(2));
       expect(find.text('NEEDED'), findsNothing);
+      expect(find.text('ACTIVE'), findsNothing);
       expect(find.text('ALLOW ALL'), findsOneWidget);
       expect(find.text('NOT NOW'), findsOneWidget); // kept per decision
       expect(s.requiresNearby, isTrue);
@@ -87,7 +88,8 @@ void main() {
 
       await _pump(tester, s, PermissionsScreen(state: s, onNext: () => next++));
 
-      expect(find.text('NEEDED'), findsOneWidget);
+      expect(find.text('DENIED'), findsOneWidget);
+      expect(find.text('ACTIVE'), findsNothing);
       await tester.tap(find.text('ALLOW ALL'));
       await tester.pumpAndSettle();
       // Request asked Android but was denied again — onboarding is NOT blocked.
@@ -113,7 +115,8 @@ void main() {
       await _pump(tester, s, PermissionsScreen(state: s, onNext: () {}));
 
       expect(find.text('OPEN SETTINGS'), findsOneWidget);
-      expect(find.text('ALLOW ALL'), findsNothing);
+      expect(find.text('ALLOW ALL'), findsOneWidget); // still available as secondary
+      expect(find.text('DENIED'), findsOneWidget);
       await tester.tap(find.text('OPEN SETTINGS'));
       await tester.pumpAndSettle();
       expect(perms.settingsOpened, isTrue);
@@ -185,6 +188,8 @@ void main() {
       expect(s.gpsGranted, isTrue);
 
       await tester.pumpWidget(BagSenseApp(state: s));
+      await tester.pump(const Duration(milliseconds: 1600));
+      await tester.pumpAndSettle();
       await tester.pumpAndSettle();
 
       // User revokes location in Android Settings while the app is paused.
@@ -330,6 +335,7 @@ void main() {
       _phone(tester);
       final FakePermissionService perms = FakePermissionService(statuses: <AppPerm, PermStatus>{
         AppPerm.nearby: PermStatus.denied,
+        AppPerm.location: PermStatus.granted,
       });
       perms.queue[AppPerm.nearby] = <PermStatus>[PermStatus.granted];
       final FakeBleService ble = FakeBleService();
@@ -338,6 +344,10 @@ void main() {
       s.completeOnboarding();
       await s.refreshPermissions();
       await tester.pumpWidget(BagSenseApp(state: s));
+      await tester.pump(const Duration(milliseconds: 1600));
+      await tester.pumpAndSettle();
+      // After onboarding the permission gate shows (Nearby missing); NOT NOW → Home.
+      await tester.tap(find.text('NOT NOW'));
       await tester.pumpAndSettle();
 
       await tester.tap(find.text('SCAN FOR BAGSENSE'));
@@ -354,12 +364,16 @@ void main() {
       _phone(tester);
       final FakePermissionService perms = FakePermissionService(statuses: <AppPerm, PermStatus>{
         AppPerm.nearby: PermStatus.permanentlyDenied,
+        AppPerm.location: PermStatus.granted,
       });
       final AppState s = _state(perms: perms, ble: FakeBleService());
       addTearDown(s.dispose);
       s.completeOnboarding();
       await s.refreshPermissions();
       await tester.pumpWidget(BagSenseApp(state: s));
+      await tester.pump(const Duration(milliseconds: 1600));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('NOT NOW'));
       await tester.pumpAndSettle();
 
       await tester.tap(find.text('SCAN FOR BAGSENSE'));
@@ -374,7 +388,10 @@ void main() {
         (WidgetTester tester) async {
       _phone(tester);
       final FakePermissionService perms = FakePermissionService(
-        statuses: <AppPerm, PermStatus>{AppPerm.nearby: PermStatus.granted},
+        statuses: <AppPerm, PermStatus>{
+          AppPerm.nearby: PermStatus.granted,
+          AppPerm.location: PermStatus.granted,
+        },
         adapterOn: false,
       );
       final FakeBleService ble = FakeBleService();
@@ -383,6 +400,8 @@ void main() {
       s.completeOnboarding();
       await s.refreshPermissions();
       await tester.pumpWidget(BagSenseApp(state: s));
+      await tester.pump(const Duration(milliseconds: 1600));
+      await tester.pumpAndSettle();
       await tester.pumpAndSettle();
 
       await tester.tap(find.text('SCAN FOR BAGSENSE'));

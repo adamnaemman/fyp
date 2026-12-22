@@ -19,36 +19,64 @@ class BagRepository {
 
   final DateTime Function() _clock;
 
-  final List<Item> _items = <Item>[];
-  final List<PackingList> _lists = <PackingList>[];
-  final Map<String, LastSeenLocation> _lastSeen = <String, LastSeenLocation>{};
-  final Map<String, List<PocketMove>> _pocketHistory = <String, List<PocketMove>>{};
-  final List<LogEntry> _log = <LogEntry>[];
-  final List<InventoryRound> _rounds = <InventoryRound>[];
+  /// All bags' data, keyed by bag id (the BLE device id, e.g. BagSense-68CC).
+  final Map<String, _BagData> _bags = <String, _BagData>{};
+  String _activeBagId = kDefaultBagId;
   final List<NearbyDevice> _devices = <NearbyDevice>[];
-  bool _hasRound = false;
-  DateTime? _lastSync;
   List<RegistryTag> _registry = const <RegistryTag>[];
 
+  // ------------------------------------------------------------------ bags
+  /// The bag the screens are showing. Existing data lives in the default bag.
+  String get activeBagId => _activeBagId;
+
+  /// Switches every bag-scoped getter/mutation to [bagId]. Unknown bags start
+  /// with an empty list; the two simulator bags are seeded on demand.
+  void selectBag(String bagId) {
+    if (bagId.isEmpty) return;
+    _activeBagId = bagId;
+    _ensureBag(bagId);
+  }
+
+  _BagData get _d => _ensureBag(_activeBagId);
+
+  _BagData _ensureBag(String bagId) {
+    _BagData? d = _bags[bagId];
+    if (d != null) return d;
+    d = _BagData();
+    _bags[bagId] = d;
+    if (bagId == kDefaultBagId) {
+      _seedInto(d, bagId, _clock());
+    } else if (bagId == kSecondBagId) {
+      _seedIntoSecond(d, bagId, _clock());
+    }
+    return d;
+  }
+
+  /// All items / lists of one bag without switching the active bag.
+  List<Item> itemsOfBag(String bagId) => List<Item>.unmodifiable(_ensureBag(bagId).items);
+  List<PackingList> listsOfBag(String bagId) => List<PackingList>.unmodifiable(_ensureBag(bagId).lists);
+  List<LogEntry> logOfBag(String bagId) => List<LogEntry>.unmodifiable(_ensureBag(bagId).log);
+  List<InventoryRound> roundsOfBag(String bagId) => List<InventoryRound>.unmodifiable(_ensureBag(bagId).rounds);
+
   // ------------------------------------------------------------------ getters
-  List<Item> get items => List<Item>.unmodifiable(_items);
-  List<PackingList> get lists => List<PackingList>.unmodifiable(_lists);
-  List<LogEntry> get log => List<LogEntry>.unmodifiable(_log);
-  List<InventoryRound> get rounds => List<InventoryRound>.unmodifiable(_rounds);
+  List<Item> get items => List<Item>.unmodifiable(_d.items);
+  List<PackingList> get lists => List<PackingList>.unmodifiable(_d.lists);
+  List<LogEntry> get log => List<LogEntry>.unmodifiable(_d.log);
+  List<InventoryRound> get rounds => List<InventoryRound>.unmodifiable(_d.rounds);
   List<NearbyDevice> get nearbyDevices => List<NearbyDevice>.unmodifiable(_devices);
   List<RegistryTag> get registry => List<RegistryTag>.unmodifiable(_registry);
-  bool get hasRound => _hasRound;
-  DateTime? get lastSync => _lastSync;
-  bool get isEmpty => _items.isEmpty && _lists.isEmpty && _lastSeen.isEmpty && _log.isEmpty;
+  bool get hasRound => _d.hasRound;
+  DateTime? get lastSync => _d.lastSync;
+  bool get isEmpty => _d.items.isEmpty && _d.lists.isEmpty && _d.lastSeen.isEmpty && _d.log.isEmpty;
 
-  int get totalCount => _items.length;
-  int get presentCount => _items.where((Item i) => i.present).length;
-  List<Item> get missingItems => _items.where((Item i) => !i.present).toList(growable: false);
-  bool get hasMissing => _hasRound && missingItems.isNotEmpty;
+  int get totalCount => _d.items.length;
+  int get presentCount => _d.items.where((Item i) => i.present).length;
+  List<Item> get missingItems => _d.items.where((Item i) => !i.present).toList(growable: false);
+  bool get hasMissing => _d.hasRound && missingItems.isNotEmpty;
 
   /// Items ordered by signal strength (strongest first).
   List<Item> get signalItems {
-    final List<Item> withRssi = _items.where((Item i) => i.lastRssi != null).toList();
+    final List<Item> withRssi = _d.items.where((Item i) => i.lastRssi != null).toList();
     withRssi.sort((Item a, Item b) => (b.lastRssi!).compareTo(a.lastRssi!));
     return withRssi;
   }
@@ -56,7 +84,7 @@ class BagRepository {
   List<Item> get itemsWithReading => signalItems;
 
   List<Item> itemsInPocket(String pocket) =>
-      _items.where((Item i) => i.pocket == pocket).toList(growable: false);
+      _d.items.where((Item i) => i.pocket == pocket).toList(growable: false);
 
   int pocketUpdateMinute(String pocket) {
     final List<Item> inPocket = itemsInPocket(pocket);
@@ -72,31 +100,35 @@ class BagRepository {
     return latest ?? (n.hour * 60 + n.minute);
   }
 
-  LastSeenLocation? lastSeenFor(String name) => _lastSeen[name];
-  Map<String, LastSeenLocation> get allLastSeen => Map<String, LastSeenLocation>.unmodifiable(_lastSeen);
+  LastSeenLocation? lastSeenFor(String name) => _d.lastSeen[name];
+  Map<String, LastSeenLocation> get allLastSeen => Map<String, LastSeenLocation>.unmodifiable(_d.lastSeen);
 
   List<PocketMove> pocketHistoryFor(String name) =>
-      List<PocketMove>.unmodifiable(_pocketHistory[name] ?? const <PocketMove>[]);
+      List<PocketMove>.unmodifiable(_d.pocketHistory[name] ?? const <PocketMove>[]);
 
   Item? itemByName(String name) {
-    for (final Item i in _items) {
+    for (final Item i in _d.items) {
       if (i.name == name) return i;
     }
     return null;
   }
 
   PackingList? listById(String id) {
-    for (final PackingList l in _lists) {
+    for (final PackingList l in _d.lists) {
       if (l.id == id) return l;
     }
     return null;
   }
 
-  PackingList get dailyList =>
-      _lists.firstWhere((PackingList l) => l.id == 'daily', orElse: () => _lists.first);
+  PackingList get dailyList => _d.lists.firstWhere(
+        (PackingList l) => l.id == 'daily',
+        orElse: () => _d.lists.isNotEmpty
+            ? _d.lists.first
+            : PackingList(id: 'daily', key: 'lists.daily', name: 'Harian', items: const <String>[], bagId: _activeBagId),
+      );
 
   PackingList? get activeList {
-    for (final PackingList l in _lists) {
+    for (final PackingList l in _d.lists) {
       if (l.active) return l;
     }
     return null;
@@ -125,9 +157,32 @@ class BagRepository {
   // ------------------------------------------------------------------ seeding
   /// Demo dataset. EPCs come from the registry CSV (the bring-up registry has
   /// five tags); the sixth item keeps the FigCraft demo EPC.
+  ///
+  /// Seeds BOTH simulator bags: the default bag (BagSense-68CC — Daily list,
+  /// 6 items, Wallet + Notebook missing) and BagSense-9A99 (Trip list, 5
+  /// items, only Charger missing). Existing data lives in the default bag,
+  /// so nothing that was there before is lost.
   void seed({DateTime? now, String registryCsv = kRegistrySeedCsv}) {
     _registry = parseRegistryCsv(registryCsv);
     final DateTime n = now ?? _clock();
+    final String prev = _activeBagId;
+    final _BagData first = _BagData();
+    _seedInto(first, kDefaultBagId, n);
+    _bags[kDefaultBagId] = first;
+    final _BagData second = _BagData();
+    _seedIntoSecond(second, kSecondBagId, n);
+    _bags[kSecondBagId] = second;
+    _activeBagId = prev;
+    _ensureBag(prev);
+
+    _devices.clear();
+    _devices.addAll(<NearbyDevice>[
+      NearbyDevice(name: kDefaultBagId, lastSeen: n.subtract(const Duration(minutes: 2)), inRange: true),
+      NearbyDevice(name: kSecondBagId, lastSeen: n.subtract(const Duration(minutes: 5)), inRange: false),
+    ]);
+  }
+
+  void _seedInto(_BagData d, String bagId, DateTime n) {
     final DateTime readAt = DateTime(n.year, n.month, n.day, 8, 12);
     String epcFor(int index) {
       if (index < _registry.length) return formatEpc(_registry[index].epc);
@@ -143,11 +198,12 @@ class BagRepository {
       <Object?>['5', 'Notebook', 'C', 'Buku', false, null, 5, null],
       <Object?>['6', 'Charger', 'C', 'Elektronik', true, -72, 4, 'Pengecas 20W · putih'],
     ];
-    _items.clear();
+    d.items.clear();
     for (int i = 0; i < seeds.length; i++) {
       final List<Object?> s = seeds[i];
-      _items.add(Item(
+      d.items.add(Item(
         id: s[0] as String,
+        bagId: bagId,
         name: s[1] as String,
         pocket: s[2] as String,
         category: s[3] as String,
@@ -161,9 +217,10 @@ class BagRepository {
     }
 
     final DateTime seenAt = DateTime(n.year, n.month, n.day, 10, 2);
-    _lastSeen.clear();
+    d.lastSeen.clear();
     for (final String name in <String>['Wallet', 'Notebook']) {
-      _lastSeen[name] = LastSeenLocation(
+      d.lastSeen[name] = LastSeenLocation(
+        bagId: bagId,
         lat: 3.25264,
         lng: 101.73728,
         label: 'Depan KICT, IIUM · Gombak',
@@ -175,21 +232,22 @@ class BagRepository {
       );
     }
 
-    _pocketHistory.clear();
-    _pocketHistory['Charger'] = <PocketMove>[
+    d.pocketHistory.clear();
+    d.pocketHistory['Charger'] = <PocketMove>[
       PocketMove(pocket: 'C', time: readAt),
       PocketMove(pocket: 'B', time: DateTime(2026, 12, 2, 14, 20)),
       PocketMove(pocket: 'A', time: DateTime(2026, 12, 1, 9, 5)),
     ];
-    for (final Item i in _items) {
+    for (final Item i in d.items) {
       if (i.name == 'Charger') continue;
-      _pocketHistory[i.name] = <PocketMove>[PocketMove(pocket: i.pocket, time: readAt)];
+      d.pocketHistory[i.name] = <PocketMove>[PocketMove(pocket: i.pocket, time: readAt)];
     }
 
-    _lists.clear();
-    _lists.addAll(<PackingList>[
+    d.lists.clear();
+    d.lists.addAll(<PackingList>[
       PackingList(
         id: 'daily',
+        bagId: bagId,
         key: 'lists.daily',
         name: 'Harian',
         items: <String>['Wallet', 'Keys', 'Phone', 'Water bottle', 'Notebook', 'Charger'],
@@ -198,6 +256,7 @@ class BagRepository {
       ),
       PackingList(
         id: 'class',
+        bagId: bagId,
         key: 'lists.class',
         name: 'Kelas pagi',
         items: <String>['Phone', 'Water bottle', 'Notebook', 'Charger'],
@@ -206,6 +265,7 @@ class BagRepository {
       ),
       PackingList(
         id: 'trip',
+        bagId: bagId,
         key: 'lists.trip',
         name: 'Perjalanan',
         items: <String>['Wallet', 'Keys', 'Phone', 'Water bottle', 'Notebook'],
@@ -214,18 +274,13 @@ class BagRepository {
       ),
     ]);
 
-    _devices.clear();
-    _devices.addAll(<NearbyDevice>[
-      NearbyDevice(name: 'BagSense-68CC', lastSeen: n.subtract(const Duration(minutes: 2))),
-      NearbyDevice(name: 'BagSense-9A99', lastSeen: n.subtract(const Duration(minutes: 5))),
-    ]);
-
     final DateTime today0941 = DateTime(n.year, n.month, n.day, 9, 41);
     final DateTime yesterday1820 = DateTime(n.year, n.month, n.day - 1, 18, 20);
-    _log.clear();
-    _log.addAll(<LogEntry>[
+    d.log.clear();
+    d.log.addAll(<LogEntry>[
       LogEntry(
         type: LogType.scan,
+        bagId: bagId,
         time: today0941,
         present: 4,
         total: 6,
@@ -233,33 +288,133 @@ class BagRepository {
         itemName: 'Wallet',
         pocket: 'A',
       ),
-      LogEntry(type: LogType.missing, time: today0941, itemName: 'Wallet', pocket: 'A'),
-      LogEntry(type: LogType.scan, time: readAt, present: 6, total: 6, zipOpen: true),
+      LogEntry(type: LogType.missing, bagId: bagId, time: today0941, itemName: 'Wallet', pocket: 'A'),
+      LogEntry(type: LogType.scan, bagId: bagId, time: readAt, present: 6, total: 6, zipOpen: true),
       LogEntry(
         type: LogType.added,
+        bagId: bagId,
         time: DateTime(n.year, n.month, n.day, 8, 5),
         itemName: 'Charger',
-        note: 'EPC ${L.epcShort(_items[5].epc)} · Elektronik',
+        note: 'EPC ${L.epcShort(d.items[5].epc)} · Elektronik',
       ),
-      LogEntry(type: LogType.scan, time: yesterday1820, present: 6, total: 6, zipOpen: false),
+      LogEntry(type: LogType.scan, bagId: bagId, time: yesterday1820, present: 6, total: 6, zipOpen: false),
     ]);
-    _rounds.clear();
-    _hasRound = true;
-    _lastSync = today0941;
+    d.rounds.clear();
+    d.hasRound = true;
+    d.lastSync = today0941;
   }
 
-  /// Wipes every dataset (Settings → Delete my data).
-  void clearAll() {
-    _items.clear();
-    _lists.clear();
-    _lastSeen.clear();
-    _pocketHistory.clear();
-    _log.clear();
-    _rounds.clear();
-    _devices.clear();
-    _hasRound = false;
-    _lastSync = null;
+  /// BagSense-9A99 (P2): Trip list, 5 items, all present except Charger.
+  /// Its own history, pocket map and last-seen checkpoint follow this bag.
+  void _seedIntoSecond(_BagData d, String bagId, DateTime n) {
+    final DateTime readAt = DateTime(n.year, n.month, n.day, 9, 2);
+    String epcFor(int index) {
+      if (index < _registry.length) return formatEpc(_registry[index].epc);
+      return 'E280 6A96 0000 8027 FFFF 0009';
+    }
+
+    // id, name, pocket, category, present, rssi, registered day, note
+    final List<List<Object?>> seeds = <List<Object?>>[
+      <Object?>['p1', 'Passport', 'A', 'Dokumen', true, -49, 3, null],
+      <Object?>['p2', 'Wallet', 'A', 'Lain-lain', true, -53, 1, null],
+      <Object?>['p3', 'Phone', 'B', 'Elektronik', true, -60, 2, null],
+      <Object?>['p4', 'Water bottle', 'B', 'Makanan/Minuman', true, -64, 1, null],
+      <Object?>['p5', 'Charger', 'C', 'Elektronik', false, null, 4, 'Pengecas 20W · putih'],
+    ];
+    d.items.clear();
+    for (int i = 0; i < seeds.length; i++) {
+      final List<Object?> s = seeds[i];
+      d.items.add(Item(
+        id: s[0] as String,
+        bagId: bagId,
+        name: s[1] as String,
+        pocket: s[2] as String,
+        category: s[3] as String,
+        present: s[4] as bool,
+        lastRssi: s[5] as int?,
+        lastSeen: readAt,
+        epc: epcFor(i),
+        registeredAt: DateTime(2026, 12, s[6] as int, 8, 40),
+        description: s[7] as String?,
+      ));
+    }
+
+    final DateTime checkoutAt = DateTime(n.year, n.month, n.day - 2, 16, 15);
+    d.lastSeen.clear();
+    d.lastSeen['Charger'] = LastSeenLocation(
+      bagId: bagId,
+      lat: 3.25013,
+      lng: 101.73652,
+      label: 'Perpustakaan, IIUM · Gombak',
+      shortLabel: 'Library',
+      time: checkoutAt,
+      accuracyM: 18,
+      reasonSeconds: 15,
+      distanceKm: 0.4,
+    );
+
+    d.pocketHistory.clear();
+    d.pocketHistory['Charger'] = <PocketMove>[
+      PocketMove(pocket: 'C', time: readAt),
+      PocketMove(pocket: 'B', time: DateTime(n.year, n.month, n.day - 2, 16, 15)),
+      PocketMove(pocket: 'A', time: DateTime(2026, 12, 3, 10, 0)),
+    ];
+    for (final Item i in d.items) {
+      if (i.name == 'Charger') continue;
+      d.pocketHistory[i.name] = <PocketMove>[PocketMove(pocket: i.pocket, time: readAt)];
+    }
+
+    d.lists.clear();
+    d.lists.add(PackingList(
+      id: 'trip',
+      bagId: bagId,
+      key: 'lists.trip',
+      name: 'Perjalanan',
+      items: <String>['Passport', 'Wallet', 'Phone', 'Water bottle', 'Charger'],
+      active: true,
+      lastUsed: DateTime(n.year, n.month, n.day, 9, 25),
+    ));
+
+    final DateTime today0925 = DateTime(n.year, n.month, n.day, 9, 25);
+    final DateTime yesterday1600 = DateTime(n.year, n.month, n.day - 1, 16, 0);
+    d.log.clear();
+    d.log.addAll(<LogEntry>[
+      LogEntry(
+        type: LogType.scan,
+        bagId: bagId,
+        time: today0925,
+        present: 4,
+        total: 5,
+        zipOpen: false,
+        itemName: 'Charger',
+        pocket: 'C',
+      ),
+      LogEntry(type: LogType.missing, bagId: bagId, time: today0925, itemName: 'Charger', pocket: 'C'),
+      LogEntry(type: LogType.scan, bagId: bagId, time: readAt, present: 5, total: 5, zipOpen: true),
+      LogEntry(
+        type: LogType.added,
+        bagId: bagId,
+        time: DateTime(n.year, n.month, n.day - 3, 8, 30),
+        itemName: 'Passport',
+        note: 'EPC ${L.epcShort(d.items[0].epc)} · Dokumen',
+      ),
+      LogEntry(type: LogType.scan, bagId: bagId, time: yesterday1600, present: 5, total: 5, zipOpen: false),
+    ]);
+    d.rounds.clear();
+    d.hasRound = true;
+    d.lastSync = today0925;
   }
+
+  /// Wipes every dataset (Settings → Delete my data), in every bag.
+  void clearAll() {
+    _bags.clear();
+    // Keep an empty store per known bag so the seed is not resurrected.
+    _bags[kDefaultBagId] = _emptyStore(kDefaultBagId);
+    _bags[kSecondBagId] = _emptyStore(kSecondBagId);
+    _devices.clear();
+  }
+
+  _BagData _emptyStore(String bagId) => _BagData();
 
   // ------------------------------------------------------------------ rounds
   /// Applies one inventory round: merges the reported items, records the log
@@ -267,16 +422,17 @@ class BagRepository {
   /// now (the caller saves the GPS checkpoint for them).
   List<Item> applyRound(InventoryRound round) {
     final Map<String, bool> wasPresent = <String, bool>{
-      for (final Item i in _items) i.name: i.present,
+      for (final Item i in _d.items) i.name: i.present,
     };
-    final Map<String, Item> byName = <String, Item>{for (final Item i in _items) i.name: i};
+    final Map<String, Item> byName = <String, Item>{for (final Item i in _d.items) i.name: i};
     final List<Item> newlyMissing = <Item>[];
     for (final Item r in round.items) {
       final Item? old = byName[r.name];
       final Item merged = old == null
-          ? r
+          ? r.copyWith(bagId: _activeBagId)
           : Item(
               id: old.id,
+              bagId: old.bagId,
               name: r.name,
               epc: old.epc,
               pocket: old.pocket,
@@ -290,25 +446,25 @@ class BagRepository {
               color: old.color,
               registeredAt: old.registeredAt,
             );
-      final int idx = _items.indexWhere((Item i) => i.name == r.name);
+      final int idx = _d.items.indexWhere((Item i) => i.name == r.name);
       if (idx >= 0) {
-        _items[idx] = merged;
+        _d.items[idx] = merged;
       } else {
-        _items.add(merged);
+        _d.items.add(merged);
       }
       if (wasPresent[r.name] == true && !r.present) {
         newlyMissing.add(merged);
-        _log.insert(
+        _d.log.insert(
           0,
-          LogEntry(type: LogType.missing, time: round.timestamp, itemName: r.name, pocket: merged.pocket),
+          LogEntry(type: LogType.missing, bagId: _activeBagId, time: round.timestamp, itemName: r.name, pocket: merged.pocket),
         );
       }
     }
-    _rounds.insert(0, round);
-    _hasRound = true;
-    _lastSync = round.timestamp;
+    _d.rounds.insert(0, round);
+    _d.hasRound = true;
+    _d.lastSync = round.timestamp;
     final Item? firstMissing = missingItems.isEmpty ? null : missingItems.first;
-    _log.insert(
+    _d.log.insert(
       0,
       LogEntry(
         type: LogType.scan,
@@ -325,15 +481,16 @@ class BagRepository {
   }
 
   void _trimLog() {
-    if (_log.length > 40) {
-      _log.removeRange(40, _log.length);
+    if (_d.log.length > 40) {
+      _d.log.removeRange(40, _d.log.length);
     }
   }
 
   // ------------------------------------------------------------------ devices
-  void addDevice(String name, DateTime at, {bool paired = false}) {
+  /// Remembered / nearby bags (global, not per-bag data).
+  void addDevice(String name, DateTime at, {bool paired = false, bool inRange = true}) {
     final int i = _devices.indexWhere((NearbyDevice d) => d.name == name);
-    final NearbyDevice next = NearbyDevice(name: name, lastSeen: at, paired: paired);
+    final NearbyDevice next = NearbyDevice(name: name, lastSeen: at, paired: paired, inRange: inRange);
     if (i >= 0) {
       _devices[i] = next;
     } else {
@@ -341,27 +498,66 @@ class BagRepository {
     }
   }
 
+  void removeDevice(String name) {
+    _devices.removeWhere((NearbyDevice d) => d.name == name);
+  }
+
+  /// Applies one discovery result: every found bag becomes in-range and its
+  /// lastSeen is now; known bags that were not found become out-of-range.
+  /// Newly found BagSense bags are added. Never connects.
+  void applyNearbyScan(Set<String> found, DateTime at) {
+    for (int i = 0; i < _devices.length; i++) {
+      final NearbyDevice d = _devices[i];
+      final bool hit = found.contains(d.name);
+      _devices[i] = NearbyDevice(
+        name: d.name,
+        lastSeen: hit ? at : d.lastSeen,
+        paired: d.paired,
+        inRange: hit,
+      );
+    }
+    for (final String name in found) {
+      if (_devices.every((NearbyDevice d) => d.name != name)) {
+        _devices.add(NearbyDevice(name: name, lastSeen: at, inRange: true));
+      }
+    }
+  }
+
+  /// Simulator refresh: re-evaluates the seeded bags — BagSense-68CC is in
+  /// range (lastSeen = now), BagSense-9A99 stays out of range (last seen 5 min
+  /// ago the first time, then keeps its previous time).
+  void refreshNearbySimulator(DateTime now) {
+    applyNearbyScan(<String>{kDefaultBagId}, now);
+    for (int i = 0; i < _devices.length; i++) {
+      final NearbyDevice d = _devices[i];
+      if (d.name == kSecondBagId) {
+        final DateTime seen = d.inRange ? now : (d.lastSeen.isAfter(now.subtract(const Duration(minutes: 5))) ? now.subtract(const Duration(minutes: 5)) : d.lastSeen);
+        _devices[i] = NearbyDevice(name: d.name, lastSeen: seen, paired: d.paired, inRange: false);
+      }
+    }
+  }
+
   // ------------------------------------------------------------------ mutations
   void setLastSeen(String name, LastSeenLocation? location) {
     if (location == null) {
-      _lastSeen.remove(name);
+      _d.lastSeen.remove(name);
     } else {
-      _lastSeen[name] = location;
+      _d.lastSeen[name] = location;
     }
   }
 
   void changePocket(String itemName, String pocket) {
     final Item? item = itemByName(itemName);
     if (item == null) return;
-    final int idx = _items.indexWhere((Item i) => i.name == itemName);
+    final int idx = _d.items.indexWhere((Item i) => i.name == itemName);
     final DateTime at = _clock();
-    _items[idx] = item.copyWith(pocket: pocket);
-    final List<PocketMove> hist = <PocketMove>[...?_pocketHistory[itemName]];
+    _d.items[idx] = item.copyWith(pocket: pocket);
+    final List<PocketMove> hist = <PocketMove>[...?_d.pocketHistory[itemName]];
     if (hist.isEmpty || hist.first.pocket != pocket) {
       hist.insert(0, PocketMove(pocket: pocket, time: at));
     }
-    _pocketHistory[itemName] = hist;
-    _log.insert(0, LogEntry(type: LogType.pocket, time: at, itemName: itemName, pocket: pocket));
+    _d.pocketHistory[itemName] = hist;
+    _d.log.insert(0, LogEntry(type: LogType.pocket, bagId: _activeBagId, time: at, itemName: itemName, pocket: pocket));
     _trimLog();
   }
 
@@ -385,6 +581,7 @@ class BagRepository {
     if (item == null) {
       item = Item(
         id: 'manual-${at.microsecondsSinceEpoch}',
+        bagId: _activeBagId,
         name: trimmed,
         epc: epc ?? '—',
         pocket: pocket,
@@ -396,21 +593,21 @@ class BagRepository {
         color: color,
         registeredAt: at,
       );
-      _items.add(item);
-      _pocketHistory[trimmed] = <PocketMove>[PocketMove(pocket: pocket, time: at)];
+      _d.items.add(item);
+      _d.pocketHistory[trimmed] = <PocketMove>[PocketMove(pocket: pocket, time: at)];
     }
     if (addToList) {
       final String targetId = listId ?? (activeList?.id ?? 'daily');
-      final int li = _lists.indexWhere((PackingList l) => l.id == targetId);
+      final int li = _d.lists.indexWhere((PackingList l) => l.id == targetId);
       if (li >= 0) {
-        final PackingList l = _lists[li];
+        final PackingList l = _d.lists[li];
         if (!l.items.contains(trimmed)) {
           final List<String> next = <String>[...l.items, trimmed];
-          _lists[li] = l.copyWith(items: next, lastUsed: at);
+          _d.lists[li] = l.copyWith(items: next, lastUsed: at);
         }
       }
     }
-    _log.insert(
+    _d.log.insert(
       0,
       LogEntry(
         type: LogType.added,
@@ -450,13 +647,14 @@ class BagRepository {
     String? color,
     String? epc,
   }) {
-    final int idx = _items.indexWhere((Item i) => i.name == currentName);
+    final int idx = _d.items.indexWhere((Item i) => i.name == currentName);
     if (idx < 0) return false;
-    final Item old = _items[idx];
+    final Item old = _d.items[idx];
     final String nextName = (name ?? old.name).trim().isEmpty ? old.name : (name ?? old.name).trim();
     if (nextName != currentName && itemByName(nextName) != null) return false;
-    _items[idx] = Item(
+    _d.items[idx] = Item(
       id: old.id,
+      bagId: old.bagId,
       name: nextName,
       epc: epc ?? old.epc,
       pocket: pocket ?? old.pocket,
@@ -470,18 +668,18 @@ class BagRepository {
       registeredAt: old.registeredAt,
     );
     if (nextName != currentName) {
-      for (int li = 0; li < _lists.length; li++) {
-        final PackingList l = _lists[li];
+      for (int li = 0; li < _d.lists.length; li++) {
+        final PackingList l = _d.lists[li];
         if (l.items.contains(currentName)) {
-          _lists[li] = l.copyWith(
+          _d.lists[li] = l.copyWith(
             items: l.items.map((String n) => n == currentName ? nextName : n).toList(growable: false),
           );
         }
       }
-      final LastSeenLocation? loc = _lastSeen.remove(currentName);
-      if (loc != null) _lastSeen[nextName] = loc;
-      final List<PocketMove>? hist = _pocketHistory.remove(currentName);
-      if (hist != null) _pocketHistory[nextName] = hist;
+      final LastSeenLocation? loc = _d.lastSeen.remove(currentName);
+      if (loc != null) _d.lastSeen[nextName] = loc;
+      final List<PocketMove>? hist = _d.pocketHistory.remove(currentName);
+      if (hist != null) _d.pocketHistory[nextName] = hist;
     }
     return true;
   }
@@ -489,21 +687,21 @@ class BagRepository {
   /// Removes an item from the catalogue, every packing list, and its saved
   /// last-seen location.
   bool removeItem(String name) {
-    final int idx = _items.indexWhere((Item i) => i.name == name);
+    final int idx = _d.items.indexWhere((Item i) => i.name == name);
     if (idx < 0) return false;
-    _items.removeAt(idx);
-    _lastSeen.remove(name);
-    _pocketHistory.remove(name);
-    for (int li = 0; li < _lists.length; li++) {
-      final PackingList l = _lists[li];
+    _d.items.removeAt(idx);
+    _d.lastSeen.remove(name);
+    _d.pocketHistory.remove(name);
+    for (int li = 0; li < _d.lists.length; li++) {
+      final PackingList l = _d.lists[li];
       if (l.items.contains(name)) {
-        _lists[li] = l.copyWith(
+        _d.lists[li] = l.copyWith(
           items: l.items.where((String n) => n != name).toList(growable: false),
           lastUsed: _clock(),
         );
       }
     }
-    _log.insert(0, LogEntry(type: LogType.removed, time: _clock(), itemName: name));
+    _d.log.insert(0, LogEntry(type: LogType.removed, bagId: _activeBagId, time: _clock(), itemName: name));
     _trimLog();
     return true;
   }
@@ -512,25 +710,26 @@ class BagRepository {
     final DateTime at = _clock();
     final PackingList l = PackingList(
       id: 'list-${at.microsecondsSinceEpoch}',
+      bagId: _activeBagId,
       name: name.trim().isEmpty ? 'Senarai' : name.trim(),
       items: const <String>[],
       lastUsed: at,
     );
-    _lists.add(l);
+    _d.lists.add(l);
     return l;
   }
 
   void setActiveList(String id) {
-    for (int li = 0; li < _lists.length; li++) {
-      final PackingList l = _lists[li];
-      _lists[li] = l.copyWith(active: l.id == id);
+    for (int li = 0; li < _d.lists.length; li++) {
+      final PackingList l = _d.lists[li];
+      _d.lists[li] = l.copyWith(active: l.id == id);
     }
   }
 
   void toggleListItem(String listId, String itemName) {
-    final int li = _lists.indexWhere((PackingList l) => l.id == listId);
+    final int li = _d.lists.indexWhere((PackingList l) => l.id == listId);
     if (li < 0) return;
-    final PackingList l = _lists[li];
+    final PackingList l = _d.lists[li];
     final List<String> next = <String>[...l.items];
     if (next.contains(itemName)) {
       next.remove(itemName);
@@ -538,8 +737,9 @@ class BagRepository {
       next.add(itemName);
       if (itemByName(itemName) == null) {
         final DateTime at = _clock();
-        _items.add(Item(
+        _d.items.add(Item(
           id: 'list-${at.microsecondsSinceEpoch}',
+          bagId: _activeBagId,
           name: itemName,
           epc: '—',
           pocket: 'A',
@@ -549,13 +749,13 @@ class BagRepository {
         ));
       }
     }
-    _lists[li] = l.copyWith(items: next, lastUsed: _clock());
+    _d.lists[li] = l.copyWith(items: next, lastUsed: _clock());
   }
 
   /// Next demo EPC for a newly registered tag (`…FFFF 0005` onwards).
   String nextDemoEpc() {
     int max = 4;
-    for (final Item i in _items) {
+    for (final Item i in _d.items) {
       final Match? m = RegExp(r'FFFF\s+([0-9A-Fa-f]{4})$').firstMatch(i.epc);
       if (m != null) {
         final int v = int.tryParse(m.group(1)!, radix: 16) ?? 0;
@@ -576,7 +776,7 @@ class BagRepository {
   /// CSV of the catalogue (Settings → Export data).
   String exportCsv() {
     final StringBuffer b = StringBuffer('id,name,epc,pocket,category,present,last_rssi,last_seen\n');
-    for (final Item i in _items) {
+    for (final Item i in _d.items) {
       b.writeln(<String>[
         _csv(i.id),
         _csv(i.name),
@@ -596,7 +796,7 @@ class BagRepository {
     return jsonEncode(<String, dynamic>{
       'exportedAt': _clock().toIso8601String(),
       'items': <Map<String, dynamic>>[
-        for (final Item i in _items)
+        for (final Item i in _d.items)
           <String, dynamic>{
             'id': i.id,
             'name': i.name,
@@ -610,7 +810,7 @@ class BagRepository {
           },
       ],
       'lists': <Map<String, dynamic>>[
-        for (final PackingList l in _lists)
+        for (final PackingList l in _d.lists)
           <String, dynamic>{
             'id': l.id,
             'name': l.name,
@@ -621,7 +821,7 @@ class BagRepository {
           },
       ],
       'lastSeen': <String, dynamic>{
-        for (final MapEntry<String, LastSeenLocation> e in _lastSeen.entries)
+        for (final MapEntry<String, LastSeenLocation> e in _d.lastSeen.entries)
           e.key: <String, dynamic>{
             'lat': e.value.lat,
             'lng': e.value.lng,
@@ -632,7 +832,7 @@ class BagRepository {
           },
       },
       'log': <Map<String, dynamic>>[
-        for (final LogEntry e in _log)
+        for (final LogEntry e in _d.log)
           <String, dynamic>{
             'type': e.type.name,
             'time': e.time.toIso8601String(),
@@ -644,4 +844,17 @@ class BagRepository {
       ],
     });
   }
+}
+
+/// One bag's complete dataset: items, lists, rounds, checkpoints, pocket
+/// history and the activity log. Kept per bag id so nothing leaks between bags.
+class _BagData {
+  final List<Item> items = <Item>[];
+  final List<PackingList> lists = <PackingList>[];
+  final Map<String, LastSeenLocation> lastSeen = <String, LastSeenLocation>{};
+  final Map<String, List<PocketMove>> pocketHistory = <String, List<PocketMove>>{};
+  final List<LogEntry> log = <LogEntry>[];
+  final List<InventoryRound> rounds = <InventoryRound>[];
+  bool hasRound = false;
+  DateTime? lastSync;
 }

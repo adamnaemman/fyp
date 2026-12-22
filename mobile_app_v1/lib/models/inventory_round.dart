@@ -11,7 +11,11 @@ class InventoryRound {
     required this.timestamp,
     required this.items,
     this.readings = const <ScanReading>[],
+    this.bagId = kDefaultBagId,
   });
+
+  /// Which bag reported this round.
+  final String bagId;
 
   final DateTime timestamp;
   final List<Item> items;

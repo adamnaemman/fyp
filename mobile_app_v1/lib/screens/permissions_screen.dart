@@ -5,40 +5,54 @@ import '../state/app_state.dart';
 import '../theme.dart';
 import '../widgets/common.dart';
 
-/// v5 screen "0a · Izin akses": explains Nearby devices + Location before the
-/// Android dialog.
+/// Permissions screen — shown only AFTER onboarding and only when a required
+/// permission is missing (Location always; Nearby devices only in real-BLE
+/// mode, never in simulator mode).
 ///
-/// * Real mode: pills show the real status; "BENARKAN SEMUA" asks Android for
-///   Nearby devices then Location; the app re-queries after each dialog.
-/// * Simulator mode: Nearby is not required (always granted); tapping the
-///   Bluetooth card toggles a simulated adapter so 0d can still be demoed.
-/// "NANTI SAHAJA" is always available and the primary button never blocks the
-/// onboarding – only the feature that needs a missing permission is blocked.
+/// Each card shows the REAL state of that permission:
+/// Granted / Needed / Denied / Not needed (simulator mode).
+/// "Active" never appears before the permission is actually granted.
+/// If a permission is permanently denied an "Open settings" button is shown.
+/// "NOT NOW" continues to Home; the feature that needs the permission asks
+/// again when it is used.
 class PermissionsScreen extends StatelessWidget {
   const PermissionsScreen({super.key, required this.state, required this.onNext});
 
   final AppState state;
   final VoidCallback onNext;
 
-  String _pillLabel(PermStatus s) {
-    switch (s) {
+  /// Real label for one permission (EN / BM via [AppState.t]).
+  String _label(AppPerm perm, PermStatus st) {
+    if (perm == AppPerm.nearby && !state.requiresNearby) {
+      return state.t('perm.notNeeded'); // simulator mode
+    }
+    switch (st) {
       case PermStatus.granted:
-        return state.t('perm.active');
+        return state.t('perm.granted');
       case PermStatus.limited:
         return state.t('perm.limited');
-      default:
+      case PermStatus.denied:
+      case PermStatus.permanentlyDenied:
+        return state.t('perm.denied');
+      case PermStatus.notAsked:
         return state.t('perm.required');
     }
   }
 
-  Widget _pill(PermStatus s) {
-    switch (s) {
+  Widget _pill(AppPerm perm, PermStatus st) {
+    if (perm == AppPerm.nearby && !state.requiresNearby) {
+      return PillTag(_label(perm, st), bg: BS.peach, fg: BS.ink2);
+    }
+    switch (st) {
       case PermStatus.granted:
-        return PillTag.ok(_pillLabel(s));
+        return PillTag.ok(_label(perm, st));
       case PermStatus.limited:
-        return PillTag.warn(_pillLabel(s));
-      default:
-        return PillTag.alert(_pillLabel(s));
+        return PillTag.warn(_label(perm, st));
+      case PermStatus.denied:
+      case PermStatus.permanentlyDenied:
+        return PillTag.alert(_label(perm, st));
+      case PermStatus.notAsked:
+        return PillTag.warn(_label(perm, st));
     }
   }
 
@@ -54,7 +68,7 @@ class PermissionsScreen extends StatelessWidget {
       builder: (BuildContext context, _) {
         final PermStatus nearby = state.permStatusFor(AppPerm.nearby);
         final PermStatus location = state.permStatusFor(AppPerm.location);
-        final bool anyBlocked = nearby == PermStatus.permanentlyDenied ||
+        final bool anyBlocked = (state.requiresNearby && nearby == PermStatus.permanentlyDenied) ||
             location == PermStatus.permanentlyDenied;
         final bool btOn = state.btAdapterOn;
         return BgScaffold(
@@ -71,13 +85,10 @@ class PermissionsScreen extends StatelessWidget {
                     badgeFg: btOn ? BS.textOnPrimary : BS.ink,
                     title: state.t('perm.bt'),
                     subtitle: state.t('perm.bt.sub'),
-                    pill: _pill(nearby),
+                    pill: _pill(AppPerm.nearby, nearby),
                     onTap: () {
-                      if (state.permissionsSimulated) {
-                        state.simulateBtOff(btOn);
-                      } else {
-                        state.requestPermission(AppPerm.nearby);
-                      }
+                      if (!state.requiresNearby) return; // simulator: nothing to ask
+                      state.requestPermission(AppPerm.nearby);
                     },
                   ),
                   const SizedBox(height: 12),
@@ -87,12 +98,12 @@ class PermissionsScreen extends StatelessWidget {
                     badgeFg: BS.ink,
                     title: state.t('perm.gps'),
                     subtitle: state.t('perm.gps.sub'),
-                    pill: _pill(location),
+                    pill: _pill(AppPerm.location, location),
                     onTap: () => state.requestPermission(AppPerm.location),
                   ),
                   const SizedBox(height: 12),
                   Text(
-                    state.t('perm.askNote'),
+                    state.t('perm.stayNote'),
                     style: const TextStyle(fontSize: 12, color: BS.ink2, height: 1.5),
                   ),
                   if (!state.requiresNearby) ...<Widget>[
@@ -105,12 +116,18 @@ class PermissionsScreen extends StatelessWidget {
                   const SizedBox(height: 12),
                   NoteCard(title: state.t('perm.why'), body: state.t('perm.why.body')),
                   const SizedBox(height: 16),
-                  if (anyBlocked)
+                  if (anyBlocked) ...<Widget>[
                     PillButton(
                       label: state.t('perm.openSettings'),
                       onTap: () => state.openSystemSettings(),
-                    )
-                  else
+                    ),
+                    const SizedBox(height: 12),
+                    PillButton(
+                      label: state.t('perm.allowAll'),
+                      primary: false,
+                      onTap: () => _allowAll(context),
+                    ),
+                  ] else
                     PillButton(
                       label: state.t('perm.allowAll'),
                       onTap: () => _allowAll(context),

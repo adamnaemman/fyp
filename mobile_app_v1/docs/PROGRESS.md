@@ -148,3 +148,37 @@ asked for the new APK on the release page).
   notice persisted (`assistant_notice_seen_v1`).
 - Tests: 116 passing (new `onboarding_test.dart`, `device_selection_test.dart`,
   `assistant_f7_test.dart`); `flutter analyze` clean. Released as 1.3.1+10, tag `app-v1.3.1`.
+
+## 1.4.0+11 — F9 suggestions, startup flow fix, per-bag data (23 Dec 2026)
+
+- F9: new `lib/services/suggestion_service.dart` (pure, local-only): ranks item names by
+  frequency across rounds/lists/log, recent 30 days count double, same weekday/time-of-day
+  boost, excludes items already in the target list and dismissed ones, max 5; cold start
+  (< 5 history records) → default catalogue (Wallet, Keys, Phone, Charger, Water bottle,
+  Notebook). `AddItemChooser` shows "Suggested for you" chips with a small × above
+  camera/gallery/manual; tapping pre-fills name + category into the item form (EPC step);
+  dismissals persisted (`dismissed_suggestions_v1`). Label: "Based on items you often carry"
+  / "Popular starter items". Nothing leaves the phone.
+- Startup (main.dart RootGate): splash ALWAYS (>= 1.5 s timer, tap cannot skip) → onboarding
+  slider only if onboarding flag false or Settings → "Show intro again" → permissions screen
+  only AFTER onboarding and only if a required permission is missing (Location always;
+  Nearby only in real-BLE mode) → Home. Onboarding page 3 GET STARTED requests permissions,
+  so a granted result skips the permissions screen. Screen 0c no longer in the startup path.
+- Permissions screen: real labels GRANTED / NEEDED / DENIED / NOT NEEDED (simulator) —
+  "ACTIVE" removed before grant; OPEN SETTINGS when permanently denied; privacy line replaced
+  by the consistent EN+BM proxy text; NOT NOW → Home (features ask again when used).
+- P1/P2: `BagRepository` keeps one `_BagData` per bagId (items, lists, rounds, checkpoints,
+  pocket history, log, hasRound, lastSync) and `selectBag()` switches all getters; models
+  carry `bagId`. `AppState.selectedBagId = selectedDevice ?? 'BagSense-68CC'`; connectBag /
+  _onDevice call `repo.selectBag`. Existing seed data = default bag 68CC (Daily, 6 items,
+  Wallet + Notebook missing); BagSense-9A99 = Trip list, 5 items (Passport, Wallet, Phone,
+  Water bottle, Charger), only Charger missing, own log / pocket map / last-seen checkpoint.
+- P3/P4: "NEARBY BAGS" heading + refresh icon + pull-to-refresh (`state.refreshNearby()`:
+  simulator re-evaluates seeded bags after 600 ms; BLE short scan 5 s); rows show green dot
+  "In range" / grey dot "last 5 min ago"; refresh never auto-connects or changes selection.
+  Long-press row → Rename (label shown with the id in small text) / Forget, persisted in
+  AppPrefs (`bag_label_v1_<id>`, `forgotten_bags_v1`).
+- Tests: 146 passing — new `suggestion_test.dart`, `bag_scope_test.dart`,
+  `startup_flow_test.dart`; older tests updated for the new startup order and labels.
+  `flutter analyze` clean. Released as 1.4.0+11, tag `app-v1.4.0`. Screenshots: docs/screenshots/{before_bag, before_bag_connected,
+  after_bag_nearby, after_bag_68cc, after_bag_9a99}.png.
