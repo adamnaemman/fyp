@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import '../l10n.dart';
 import '../state/app_state.dart';
@@ -41,7 +42,15 @@ class LastSeenScreen extends StatelessWidget {
                     onBack: () => Navigator.of(context).maybePop(),
                   ),
                   const SizedBox(height: 20),
-                  Text(state.t('lastSeen.noneYet'), style: const TextStyle(color: BS.ink2, height: 1.5)),
+                  if (state.locationUnavailable) ...<Widget>[
+                    Text(
+                      state.t('lastSeen.unavailableT'),
+                      style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w600, color: BS.ink),
+                    ),
+                    const SizedBox(height: 6),
+                    Text(state.t('lastSeen.unavailableB'), style: const TextStyle(color: BS.ink2, height: 1.5)),
+                  ] else
+                    Text(state.t('lastSeen.noneYet'), style: const TextStyle(color: BS.ink2, height: 1.5)),
                 ],
               ),
             ),
@@ -69,6 +78,29 @@ class LastSeenScreen extends StatelessWidget {
                         onBack: () => Navigator.of(ctx).maybePop(),
                       ),
                       const SizedBox(height: 12),
+                      if (last.approximate) ...<Widget>[
+                        Container(
+                          padding: const EdgeInsets.fromLTRB(14, 10, 14, 10),
+                          decoration: BoxDecoration(
+                            color: BS.warnTint,
+                            borderRadius: BorderRadius.circular(14),
+                          ),
+                          child: Row(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: <Widget>[
+                              const Icon(Icons.warning_amber_rounded, size: 18, color: BS.kicker),
+                              const SizedBox(width: 8),
+                              Expanded(
+                                child: Text(
+                                  state.t('lastSeen.approxWarn'),
+                                  style: const TextStyle(fontSize: 12, color: BS.ink, height: 1.4),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                        const SizedBox(height: 12),
+                      ],
                       GlassCard(
                         padding: const EdgeInsets.fromLTRB(18, 14, 18, 14),
                         onTap: () => Navigator.of(ctx).push(
@@ -110,7 +142,14 @@ class LastSeenScreen extends StatelessWidget {
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: <Widget>[
-                            Kicker(state.t('lastSeen.lastSeenKicker')),
+                            Row(
+                              crossAxisAlignment: CrossAxisAlignment.center,
+                              children: <Widget>[
+                                Expanded(child: Kicker(state.t('lastSeen.lastSeenKicker'))),
+                                const SizedBox(width: 8),
+                                PillTag.alert(state.t('lastSeen.missing')),
+                              ],
+                            ),
                             const SizedBox(height: 8),
                             Row(
                               crossAxisAlignment: CrossAxisAlignment.center,
@@ -126,7 +165,6 @@ class LastSeenScreen extends StatelessWidget {
                                     style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w500, color: BS.kicker),
                                   ),
                                 ),
-                                PillTag.alert(state.t('lastSeen.missing')),
                               ],
                             ),
                             const SizedBox(height: 10),
@@ -149,9 +187,18 @@ class LastSeenScreen extends StatelessWidget {
                       const SizedBox(height: 12),
                       PillButton(
                         label: state.t('lastSeen.openMaps'),
-                        onTap: () => Navigator.of(ctx).push(
-                          MaterialPageRoute<void>(builder: (_) => LocationMapScreen(state: state, itemName: itemName)),
-                        ),
+                        onTap: () async {
+                          final bool ok = await state.openUrl(state.mapsUri(last));
+                          if (!ok && ctx.mounted) {
+                            // No maps app: copy the link instead.
+                            await Clipboard.setData(ClipboardData(text: state.mapsUri(last).toString()));
+                            if (ctx.mounted) {
+                              ScaffoldMessenger.of(ctx).showSnackBar(
+                                SnackBar(content: Text(state.t('lastSeen.copied'))),
+                              );
+                            }
+                          }
+                        },
                       ),
                       const SizedBox(height: 10),
                       PillButton(

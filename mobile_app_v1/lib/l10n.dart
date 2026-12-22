@@ -42,6 +42,10 @@ class L {
     'perm.active': <String>['AKTIF', 'ACTIVE'],
     'perm.gps': <String>['Lokasi (GPS)', 'Location (GPS)'],
     'perm.gps.sub': <String>['Simpan lokasi terakhir', 'Save last location'],
+    'perm.camera': <String>['Kamera', 'Camera'],
+    'perm.camera.sub': <String>['Ambil gambar barang (AI)', 'Photograph items (AI)'],
+    'perm.notif': <String>['Pemberitahuan', 'Notifications'],
+    'perm.notif.sub': <String>['Alert barang hilang', 'Missing-item alerts'],
     'perm.needed': <String>['PERLU', 'NEEDED'],
     'perm.why': <String>['KENAPA PERLU?', 'WHY NEEDED?'],
     'perm.why.body': <String>[
@@ -73,6 +77,82 @@ class L {
       'This dialog is shown by Android. The app shows screen 0a first to explain why location is needed.',
     ],
 
+    // ------------------------------------------- permissions (real status, phase 0.5)
+    'perm.askNote': <String>[
+      'Android akan tanya untuk setiap izin. Pilih "While using the app" atau "Only this time", kemudian Allow.',
+      'Android will ask for each permission. Pick "While using the app" or "Only this time", then Allow.',
+    ],
+    'perm.openSettings': <String>['BUKA TETAPAN', 'OPEN SETTINGS'],
+    'perm.tryAgain': <String>['CUBA LAGI', 'TRY AGAIN'],
+    'perm.close': <String>['TUTUP', 'CLOSE'],
+    'perm.limited': <String>['ANGGARAN', 'APPROXIMATE'],
+    'perm.required': <String>['PERLU', 'NEEDED'],
+    'perm.simNote': <String>[
+      'Mod simulator — izin Nearby devices tidak diperlukan.',
+      'Simulator mode — Nearby devices permission is not required.',
+    ],
+    'perm.block.nearby.t': <String>[
+      'Izin Peranti berdekatan diperlukan',
+      'Nearby devices permission needed',
+    ],
+    'perm.block.nearby.b': <String>[
+      'BagSense membaca tag dalam beg melalui Bluetooth. Benarkan "Peranti berdekatan" supaya boleh sambung ke beg.',
+      'BagSense reads the tags in the bag over Bluetooth. Allow "Nearby devices" so it can connect to the bag.',
+    ],
+    'perm.block.location.t': <String>[
+      'Izin lokasi diperlukan',
+      'Location permission needed',
+    ],
+    'perm.block.location.b': <String>[
+      'Lokasi digunakan untuk simpan titik terakhir bila barang hilang. Tanpa izin ini, lokasi terakhir tidak dapat disimpan.',
+      'Location is used to save the last point when an item goes missing. Without it, the last location cannot be saved.',
+    ],
+    'perm.block.camera.t': <String>[
+      'Izin kamera diperlukan',
+      'Camera permission needed',
+    ],
+    'perm.block.camera.b': <String>[
+      'Kamera digunakan untuk ambil gambar barang untuk AI. Tanpa izin ini, anda masih boleh pilih dari galeri atau isi borang secara manual.',
+      'The camera is used to photograph items for the AI. Without it you can still pick from the gallery or fill the form manually.',
+    ],
+    'perm.block.notifications.t': <String>[
+      'Izin pemberitahuan diperlukan',
+      'Notification permission needed',
+    ],
+    'perm.block.notifications.b': <String>[
+      'Pemberitahuan memberitahu anda apabila barang hilang selepas imbasan.',
+      'Notifications tell you when an item is missing after a scan.',
+    ],
+    'sys.subReal': <String>['Status kebenaran sebenar', 'Real permission status'],
+    'sys.continue': <String>['TERUSKAN', 'CONTINUE'],
+    'sys.grant': <String>['BENARKAN', 'ALLOW'],
+    'sys.cameraNote': <String>[
+      'Diminta bila anda tekan ambil gambar di skrin Semakan AI.',
+      'Asked when you tap take photo on the AI Review screen.',
+    ],
+    'sys.notifNote': <String>[
+      'Diminta bila anda hidupkan alert barang hilang.',
+      'Asked when you turn on missing-item alerts.',
+    ],
+    'sys.simNote': <String>[
+      'Mod simulator — tiada izin sebenar diperlukan.',
+      'Simulator mode — no real permission needed.',
+    ],
+    'sys.approxTitle': <String>['LOKASI ANGGARAN', 'APPROXIMATE LOCATION'],
+    'sys.approxBody': <String>[
+      'Anda pilih Anggaran. Lokasi terakhir boleh tersasar lebih 1 km. Untuk ketepatan, buka Tetapan dan pilih Tepat.',
+      'You chose Approximate. The last location can be off by more than 1 km. For accuracy, open Settings and pick Precise.',
+    ],
+    'lastSeen.approxWarn': <String>[
+      'Lokasi anggaran — boleh tersasar lebih 1 km.',
+      'Approximate location — can be off by more than 1 km.',
+    ],
+    'lastSeen.unavailableT': <String>['Lokasi tidak tersedia', 'Location unavailable'],
+    'lastSeen.unavailableB': <String>[
+      'Izin lokasi ditolak atau tiada isyarat GPS semasa checkpoint disimpan.',
+      'Location permission was denied or there was no GPS fix when the checkpoint was saved.',
+    ],
+
     // ---------------------------------------------------------------- 0d bluetooth off
     'bt.title': <String>['Bluetooth mati', 'Bluetooth off'],
     'bt.sub': <String>['Perlu hidup untuk sambung ke beg', 'Needs to be on to connect to the bag'],
@@ -102,6 +182,34 @@ class L {
     'connect.connectedHint': <String>['paired · isyarat kuat', 'paired · strong signal'],
     'connect.scanBtn': <String>['SCAN FOR BAGSENSE', 'SCAN FOR BAGSENSE'],
     'connect.paired': <String>['paired', 'paired'],
+
+    // ---------------------------------------------- Phase 2: Beg tab + Cari hub
+    'beg.scanNow': <String>['IMBAS SEKARANG', 'SCAN NOW'],
+    'beg.disconnect': <String>['PUTUS SAMBUNGAN', 'DISCONNECT'],
+    'beg.listKicker': <String>['SENARAI AKTIF', 'ACTIVE LIST'],
+    'beg.battery': <String>['Bateri beg {p}% · simulasi', 'Bag battery {p}% · simulated'],
+    'beg.timeoutTitle': <String>['Beg tidak menjawab', 'The bag did not answer'],
+    'beg.timeoutBody': <String>[
+      'Tiada jawapan dalam 6 saat. Pastikan beg berhampiran dan cuba lagi.',
+      'No answer within 6 seconds. Make sure the bag is nearby and try again.',
+    ],
+    'beg.searchTimeoutT': <String>['Beg tidak dijumpai', 'Bag not found'],
+    'beg.searchTimeoutB': <String>[
+      'Tiada peranti BagSense dikesan. Pastikan Bluetooth hidup dan beg berhampiran.',
+      'No BagSense device detected. Make sure Bluetooth is on and the bag is nearby.',
+    ],
+    'findHub.sub': <String>['Cari · peta poket · lokasi · sejarah', 'Find · pocket map · location · history'],
+    'findHub.findSub': <String>['Isyarat tag paling kuat', 'Strongest tag signal'],
+    'findHub.pocketSub': <String>['Peta poket dalam beg', 'Pocket map inside the bag'],
+    'findHub.lastSub': <String>['Titik GPS terakhir barang', 'Last GPS checkpoint per item'],
+    'findHub.historySub': <String>['Log imbasan · GPS · tag', 'Scan log · GPS · tags'],
+    'checkpoints.sub': <String>['Checkpoint GPS ikut barang', 'GPS checkpoints per item'],
+    'checkpoints.empty': <String>['Belum ada checkpoint GPS.', 'No GPS checkpoints yet.'],
+    'missing.othersT': <String>['{n} barang lain hilang', '{n} other items missing'],
+    'missing.othersHint': <String>['Tekan untuk lihat lokasi barang ini', 'Tap to see this item\'s location'],
+    'foreign.bannerT': <String>['Tag asing dikesan semasa imbasan', 'Foreign tag detected during the scan'],
+    'foreign.bannerBtn': <String>['SEMAK TAG ASING', 'REVIEW FOREIGN TAG'],
+    'status.scanTimeout': <String>['Tiada jawapan daripada beg.', 'No answer from the bag.'],
     'dev.lastAgo': <String>['terakhir {t}', 'last {t}'],
     'dev.minAgo': <String>['{n} min lalu', '{n} min ago'],
 
@@ -418,6 +526,50 @@ class L {
     'form.save': <String>['SIMPAN BARANG', 'SAVE ITEM'],
     'form.cancel': <String>['BATAL', 'CANCEL'],
 
+    // ------------------------------------------- Phase 3: items + AI registration
+    'form.edit': <String>['SUNTING BARANG', 'EDIT ITEM'],
+    'form.titleEdit': <String>['Sunting barang', 'Edit item'],
+    'form.subEdit': <String>['Ubah butiran · poket · tag', 'Change details · pocket · tag'],
+    'form.epc': <String>['EPC TAG', 'TAG EPC'],
+    'form.epcHint': <String>['EPC tag (opsyenal)', 'Tag EPC (optional)'],
+    'form.epcDup': <String>['EPC ini sudah dipakai oleh {name}', 'This EPC is already used by {name}'],
+    'form.epcAuto': <String>['JANA', 'GENERATE'],
+    'form.pocket': <String>['POKET', 'POCKET'],
+    'form.updated': <String>['Barang dikemas kini.', 'Item updated.'],
+    'add.title': <String>['Tambah barang', 'Add item'],
+    'add.sub': <String>['Kamera, galeri atau isi sendiri', 'Camera, gallery or fill in manually'],
+    'add.camera': <String>['KAMERA', 'CAMERA'],
+    'add.cameraSub': <String>['Ambil gambar barang', 'Take a photo of the item'],
+    'add.gallery': <String>['GALERI', 'GALLERY'],
+    'add.gallerySub': <String>['Pilih gambar dari galeri', 'Pick a photo from the gallery'],
+    'add.manual': <String>['ISI SENDIRI', 'FILL IN MANUALLY'],
+    'add.manualSub': <String>['Taip nama dan butiran sendiri', 'Type the name and details yourself'],
+    'add.pickFailed': <String>[
+      'Gambar tidak dapat dibaca. Cuba lagi atau isi sendiri.',
+      'Could not read the photo. Try again or fill in manually.',
+    ],
+    'allItems.title': <String>['Semua barang', 'All items'],
+    'allItems.open': <String>['SEMUA BARANG · {n}', 'ALL ITEMS · {n}'],
+    'allItems.hint': <String>['Cari nama atau kategori', 'Search name or category'],
+    'allItems.sub': <String>['{n} barang dalam katalog', '{n} items in the catalogue'],
+    'allItems.empty': <String>['Tiada barang sepadan.', 'No matching items.'],
+    'ai.lowConfidence': <String>[
+      'AI kurang yakin — semak nama sebelum simpan.',
+      'AI is not very sure — check the name before saving.',
+    ],
+    'ai.timeout': <String>[
+      'AI tamat masa. Semak sambungan dan cuba lagi.',
+      'AI timed out. Check your connection and try again.',
+    ],
+    'ai.offline': <String>[
+      'Tiada sambungan internet. Isi sendiri atau cuba lagi.',
+      'No internet connection. Fill it in manually or try again.',
+    ],
+    'ai.badResponse': <String>[
+      'Balasan AI tidak sah. Cuba lagi atau isi sendiri.',
+      'The AI response was invalid. Try again or fill it in manually.',
+    ],
+
     // ---------------------------------------------------------------- 5h item saved
     'savedItem.title': <String>['Barang disimpan', 'Item saved'],
     'savedItem.sub': <String>['{name} · {category}', '{name} · {category}'],
@@ -501,6 +653,161 @@ class L {
     'settings.never': <String>['Belum ada', 'Never'],
     'settings.mock': <String>['Mod data palsu (ujian)', 'Mock data mode (test)'],
     'settings.tourReplay': <String>['Ulang tour 4 langkah', 'Replay 4-step tour'],
+
+    // ------------------------------------------- Phase 4: settings, alerts, privacy
+    'notif.title': <String>['Barang hilang selepas imbasan', 'Item missing after the scan'],
+    'notif.body': <String>['{n} barang tiada dalam beg: {names}', '{n} missing from the bag: {names}'],
+    'settings.simulatorTitle': <String>['MOD APP', 'APP MODE'],
+    'settings.simulator': <String>['Peranti sebenar (BLE)', 'Real device (BLE)'],
+    'settings.simulatorSub': <String>[
+      'Padam = simulator (tiada perkakasan diperlukan)',
+      'Off = simulator (no hardware needed)',
+    ],
+    'settings.alertsTitle': <String>['ALERT BARANG HILANG', 'MISSING-ITEM ALERTS'],
+    'settings.alertToggle': <String>['Pemberitahuan bila barang hilang', 'Notify when an item is missing'],
+    'settings.demoTitle': <String>['SENARIO DEMO', 'DEMO SCENARIOS'],
+    'settings.demoMissing': <String>['2 hilang (4/6)', '2 missing (4/6)'],
+    'settings.demoAll': <String>['Semua ada (6/6)', 'All present (6/6)'],
+    'settings.demoForeign': <String>['Tag asing', 'Foreign tag'],
+    'settings.demoDone': <String>['Senario demo digunakan.', 'Demo scenario applied.'],
+    'settings.exportTitle': <String>['EKSPORT DATA', 'EXPORT DATA'],
+    'settings.exportCsv': <String>['EKSPORT CSV', 'EXPORT CSV'],
+    'settings.exportJson': <String>['EKSPORT JSON', 'EXPORT JSON'],
+    'settings.exported': <String>['{fmt} disalin ke clipboard.', '{fmt} copied to clipboard.'],
+    'settings.exportFail': <String>['Tidak dapat menyalin ke clipboard.', 'Could not copy to clipboard.'],
+    'settings.privacyTitle': <String>['PRIVASI', 'PRIVACY'],
+    'settings.privacy': <String>[
+      'Barang, senarai, checkpoint dan sejarah disimpan dalam phone ini sahaja. Bila anda guna ciri AI, gambar barang atau mesej Assistant dihantar ke perkhidmatan AI (melalui proksi BagSense) untuk dapatkan jawapan. Peta dibuka dalam app luar (Google Maps). Tiada data lain dihantar keluar.',
+      'Items, lists, checkpoints and history are stored on this phone only. When you use the AI features, the item photo or your Assistant messages are sent to the AI service (through the BagSense proxy) to get an answer. Maps open an external app (Google Maps). Nothing else leaves the phone.',
+    ],
+    'settings.dangerTitle': <String>['DATA SAYA', 'MY DATA'],
+    'settings.dangerSub': <String>[
+      'Padam semua barang, senarai, checkpoint dan sejarah.',
+      'Delete all items, lists, checkpoints and history.',
+    ],
+    'settings.delete': <String>['PADAM SEMUA DATA', 'DELETE MY DATA'],
+    'settings.deleteT': <String>['Padam semua data?', 'Delete all data?'],
+    'settings.deleteB': <String>[
+      'Semua barang, senarai, lokasi terakhir dan sejarah akan dipadam. Tindakan ini tidak boleh dibatalkan.',
+      'All items, lists, last locations and history will be deleted. This cannot be undone.',
+    ],
+    'settings.deleteYes': <String>['PADAM', 'DELETE'],
+    'settings.deleted': <String>['Semua data telah dipadam.', 'All data deleted.'],
+    'settings.diagSub': <String>['Kontrak BLE · versi · ujian', 'BLE contract · version · test'],
+    'diag.sub': <String>['Kontrak BLE, versi dan status', 'BLE contract, version and status'],
+    'diag.statusTitle': <String>['STATUS', 'STATUS'],
+    'diag.connection': <String>['Sambungan', 'Connection'],
+    'diag.mode': <String>['Mod', 'Mode'],
+    'diag.simOn': <String>['Simulator (tiada perkakasan)', 'Simulator (no hardware)'],
+    'diag.simOff': <String>['Peranti sebenar (BLE)', 'Real device (BLE)'],
+    'diag.battery': <String>['Bateri beg (simulasi)', 'Bag battery (simulated)'],
+    'diag.batteryValue': <String>['78% · simulasi', '78% · simulated'],
+
+    // ------------------------------------------- Phase 5: BagSense Assistant
+    'assistant.open': <String>['TANYA BAGSENSE ASSISTANT', 'ASK BAGSENSE ASSISTANT'],
+    'assistant.title': <String>['BagSense Assistant', 'BagSense Assistant'],
+    'assistant.sub': <String>['Tanya tentang beg anda', 'Ask about your bag'],
+    'assistant.notice': <String>[
+      'Mesej anda dihantar ke perkhidmatan AI untuk dijawab. Data beg lain kekal dalam phone.',
+      'Your messages are sent to an AI service to be answered. Other bag data stays on the phone.',
+    ],
+    'assistant.noticeOk': <String>['FAHAM', 'GOT IT'],
+    'assistant.inputHint': <String>['Tanya sesuatu…', 'Ask something…'],
+    'assistant.send': <String>['Hantar', 'Send'],
+    'assistant.typing': <String>['Assistant sedang menaip…', 'Assistant is typing…'],
+    'assistant.q1': <String>['Apa yang hilang?', 'What is missing?'],
+    'assistant.q2': <String>['Di mana Wallet?', 'Where is Wallet?'],
+    'assistant.q3': <String>['Senarai Daily ada apa?', 'What is in the Daily list?'],
+    'assistant.q4': <String>['Bila imbasan terakhir?', 'When was the last scan?'],
+    'assistant.missingNone': <String>[
+      'Semua {n} barang ada dalam beg.',
+      'All {n} items are in the bag.',
+    ],
+    'assistant.missingList': <String>[
+      '{n} barang tiada dalam beg: {names}.',
+      '{n} missing from the bag: {names}.',
+    ],
+    'assistant.scanAge': <String>['Imbasan terakhir: {age}.', 'Last scan: {age}.'],
+    'assistant.ageNow': <String>['baru sahaja', 'just now'],
+    'assistant.ageMin': <String>['{n} min lalu', '{n} min ago'],
+    'assistant.ageHour': <String>['{n} jam lalu', '{n} h ago'],
+    'assistant.ageDay': <String>['{n} hari lalu', '{n} d ago'],
+    'assistant.noScan': <String>['belum ada imbasan', 'no scan yet'],
+    'assistant.itemPresent': <String>[
+      '{name} ada dalam beg, poket {pocket}.',
+      '{name} is in the bag, pocket {pocket}.',
+    ],
+    'assistant.itemMissing': <String>['{name} tiada dalam beg.', '{name} is not in the bag.'],
+    'assistant.itemRssi': <String>['Isyarat terakhir {r} dBm.', 'Last signal {r} dBm.'],
+    'assistant.lastSeen': <String>[
+      '{name} terakhir dikesan {place} pada {time} (±{m} m).',
+      '{name} was last detected at {place} at {time} (±{m} m).',
+    ],
+    'assistant.lastSeenApprox': <String>[
+      'Lokasi ini anggaran — boleh tersasar lebih 1 km.',
+      'This location is approximate — it can be off by more than 1 km.',
+    ],
+    'assistant.lastSeenNone': <String>[
+      'Tiada checkpoint GPS untuk {name}. Checkpoint disimpan bila barang hilang semasa imbasan.',
+      'No GPS checkpoint for {name}. A checkpoint is saved when an item goes missing during a scan.',
+    ],
+    'assistant.lastSeenUnavailable': <String>[
+      'Lokasi {name} tidak tersedia — izin lokasi ditolak atau tiada isyarat GPS.',
+      'Location for {name} is unavailable — location permission was denied or there was no GPS fix.',
+    ],
+    'assistant.listSummary': <String>[
+      '{list}: {a} of {b} present — {detail}.',
+      '{list}: {a} of {b} present — {detail}.',
+    ],
+    'assistant.scansSummary': <String>[
+      'Imbasan terakhir {age}: {a}/{b} ada{miss}.',
+      'Last scan {age}: {a}/{b} present{miss}.',
+    ],
+    'assistant.scansMissing': <String>[' · tiada: {names}', ' · missing: {names}'],
+    'assistant.recentNone': <String>['Belum ada rekod imbasan.', 'No scan records yet.'],
+    'assistant.noDelete': <String>[
+      'Saya tidak boleh memadam barang. Padam sendiri di skrin Butiran tag.',
+      'I cannot delete items. Delete them yourself on the Tag details screen.',
+    ],
+    'assistant.confirmMove': <String>[
+      'Pindahkan {name} ke poket {pocket}?',
+      'Move {name} to pocket {pocket}?',
+    ],
+    'assistant.confirmAdd': <String>[
+      'Tambah {name} ke senarai {list}?',
+      'Add {name} to the {list} list?',
+    ],
+    'assistant.alreadyInList': <String>[
+      '{name} sudah ada dalam senarai {list}.',
+      '{name} is already in the {list} list.',
+    ],
+    'assistant.confirm': <String>['SAHKAN', 'CONFIRM'],
+    'assistant.cancel': <String>['BATAL', 'CANCEL'],
+    'assistant.doneMove': <String>['{name} kini di poket {pocket}.', '{name} is now in pocket {pocket}.'],
+    'assistant.doneAdd': <String>['{name} ditambah ke senarai {list}.', '{name} added to the {list} list.'],
+    'assistant.cancelled': <String>['Dibatalkan — tiada perubahan.', 'Cancelled — nothing changed.'],
+    'assistant.tooLong': <String>[
+      'Soalan terlalu panjang (maksimum 500 aksara).',
+      'Question too long (500 characters max).',
+    ],
+    'assistant.limit': <String>[
+      'Had harian assistant dicapai. Cuba lagi esok.',
+      'Daily assistant limit reached. Try again tomorrow.',
+    ],
+    'assistant.fallback': <String>[
+      'Saya tidak dapat menjawab soalan itu dari data phone. Cuba tanya "Apa yang hilang?", "Di mana Wallet?" atau "Bila imbasan terakhir?".',
+      'I cannot answer that from the phone data. Try "What is missing?", "Where is Wallet?" or "When was the last scan?".',
+    ],
+    'assistant.offline': <String>[
+      '(Tiada sambungan — jawapan dibuat dari data phone.)',
+      '(Offline — answered from the phone data.)',
+    ],
+    'assistant.empty': <String>['Taip soalan dulu.', 'Type a question first.'],
+    'assistant.cardMissing': <String>['BARANG HILANG', 'MISSING ITEMS'],
+    'assistant.cardScans': <String>['IMBASAN TERKINI', 'RECENT SCANS'],
+    'assistant.cardList': <String>['SENARAI', 'LIST'],
+    'assistant.cardItem': <String>['BARANG', 'ITEM'],
+    'assistant.cardLocation': <String>['LOKASI TERAKHIR', 'LAST LOCATION'],
 
     // ---------------------------------------------------------------- tours
     'tour.1': <String>[

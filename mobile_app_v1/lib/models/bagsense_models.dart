@@ -38,7 +38,12 @@ class LastSeenLocation {
     this.accuracyM = 15,
     this.reasonSeconds = 15,
     this.distanceKm = 1.2,
+    this.approximate = false,
   });
+
+  /// True when the checkpoint came from an Approximate location grant or a
+  /// low-accuracy fix — the UI must warn that it can be off by more than 1 km.
+  final bool approximate;
 
   final double lat;
   final double lng;

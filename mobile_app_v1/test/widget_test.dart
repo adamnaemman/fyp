@@ -34,7 +34,7 @@ Future<void> _pumpToHome(WidgetTester tester, AppState state) async {
   await tester.pumpAndSettle();
   await tester.tap(find.text('GET STARTED'));
   await tester.pumpAndSettle();
-  await tester.tap(find.text('WHILE USING THE APP'));
+  await tester.tap(find.text('CONTINUE'));
   await tester.pumpAndSettle();
 }
 
@@ -62,10 +62,11 @@ void main() {
     await tester.tap(find.text('GET STARTED'));
     await tester.pumpAndSettle();
 
-    // 0c · Izin sistem
+    // 0c · Izin sistem (real status rows, no imitation dialog)
     expect(find.text('System permission'), findsOneWidget);
-    expect(find.text('WHILE USING THE APP'), findsOneWidget);
-    await tester.tap(find.text('WHILE USING THE APP'));
+    expect(find.text('Real permission status'), findsOneWidget);
+    expect(find.text('ACTIVE'), findsWidgets);
+    await tester.tap(find.text('CONTINUE'));
     await tester.pumpAndSettle();
     expect(state.onboarded, isTrue);
     expect(state.gpsGranted, isTrue);
@@ -97,13 +98,13 @@ void main() {
     expect(find.text('Settings'), findsWidgets);
   });
 
-  testWidgets('Scan -> cari beg -> connected -> scan -> checklist 4 of 6', (WidgetTester tester) async {
+  testWidgets('Scan -> cari beg -> connected -> Scan now -> missing + checklist 4 of 6 (Beg tab)', (WidgetTester tester) async {
     final AppState state = _newState();
     addTearDown(state.dispose);
     _setupPhone(tester);
     await _pumpToHome(tester, state);
 
-    // first SCAN: Searching for bag (1b) -> auto back when connected (4)
+    // first SCAN: Searching for bag (1b) -> auto back when connected
     await tester.tap(find.text('SCAN FOR BAGSENSE'));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 100));
@@ -111,21 +112,44 @@ void main() {
     await _advance(tester, 2000);
     await tester.pumpAndSettle();
     expect(state.isConnected, isTrue);
+    // Connected state: bag name, SCAN NOW, DISCONNECT, list switcher; no SCAN FOR BAGSENSE
     expect(find.text('Bag connected'), findsOneWidget);
+    expect(find.text('BagSense-68CC'), findsWidgets);
+    expect(find.text('SCAN NOW'), findsOneWidget);
+    expect(find.text('DISCONNECT'), findsOneWidget);
+    expect(find.text('ACTIVE LIST'), findsOneWidget);
+    expect(find.text('SCAN FOR BAGSENSE'), findsNothing);
 
-    // second SCAN: Loading (6) -> Checklist (2)
-    await tester.tap(find.text('SCAN FOR BAGSENSE'));
+    // Scan now -> Loading (6) -> Missing item (3) with both missing items listed
+    await tester.tap(find.text('SCAN NOW'));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 100));
     expect(find.text('Scanning bag…'), findsOneWidget);
     await _advance(tester, 1600);
     await tester.pumpAndSettle();
 
-    expect(find.text('Daily bag'), findsOneWidget);
+    expect(state.missingItems.map((i) => i.name).toSet(), <String>{'Wallet', 'Notebook'});
+    expect(find.text('WALLET'), findsOneWidget);
+    expect(find.text('1 other items missing'), findsOneWidget);
+    await tester.tap(find.text('Notebook'));
+    await tester.pumpAndSettle();
+    expect(find.text('NOTEBOOK'), findsOneWidget); // primary item switched
+
+    // Back to the Beg tab: the checklist is embedded there
+    await tester.tap(find.byIcon(Icons.backpack_rounded));
+    await tester.pumpAndSettle();
     expect(find.text('4 of 6 present'), findsOneWidget);
     expect(find.text('Wallet'), findsOneWidget);
     expect(find.text('Charger'), findsOneWidget);
     expect(find.text('missing'), findsWidgets);
+
+    // List switcher: Class list (4 items) drives the checklist counts
+    await tester.tap(find.text('Morning class'));
+    await tester.pumpAndSettle();
+    expect(find.text('3 of 4 present'), findsOneWidget);
+    await tester.tap(find.text('Daily'));
+    await tester.pumpAndSettle();
+    expect(find.text('4 of 6 present'), findsOneWidget);
   });
 
   testWidgets('Checklist -> Missing item -> GPS -> Peta lokasi', (WidgetTester tester) async {
@@ -136,10 +160,13 @@ void main() {
     await tester.pumpWidget(BagSenseApp(state: state));
     await tester.pumpAndSettle();
 
-    // Cari tab -> find screen (2h)
+    // Cari tab -> hub -> find in bag (2h)
     await tester.tap(find.byIcon(Icons.location_on_rounded));
     await tester.pumpAndSettle();
-    expect(find.text('Find in bag'), findsOneWidget);
+    expect(find.text('Pocket map'), findsOneWidget);
+    expect(find.text('History'), findsOneWidget);
+    await tester.tap(find.text('Find in bag'));
+    await tester.pumpAndSettle();
     expect(find.text('STRONGEST SIGNAL · WALLET'), findsOneWidget);
     expect(find.text('-41 dBm'), findsWidgets);
 
@@ -162,6 +189,10 @@ void main() {
     await tester.pumpAndSettle();
 
     await tester.tap(find.byIcon(Icons.settings_rounded));
+    await tester.pumpAndSettle();
+    await tester.drag(find.byType(ListView).first, const Offset(0, -3000));
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.text('ABOUT THE APP'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('ABOUT THE APP'));
     await tester.pumpAndSettle();
@@ -221,10 +252,13 @@ void main() {
     await tester.pump(const Duration(milliseconds: 100));
     await _advance(tester, 2000);
     await tester.pumpAndSettle();
-    await tester.tap(find.text('SCAN FOR BAGSENSE'));
+    await tester.tap(find.text('SCAN NOW'));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 100));
     await _advance(tester, 1600);
+    await tester.pumpAndSettle();
+    // Result goes to the Missing item screen; the checklist lives on the Beg tab.
+    await tester.tap(find.byIcon(Icons.backpack_rounded));
     await tester.pumpAndSettle();
   }
 
@@ -257,20 +291,30 @@ void main() {
     expect(state.itemByName('Keys')!.pocket, 'B');
   });
 
-  testWidgets('Aliran AI: Checklist -> AI Review -> Accept & Save -> Item saved -> Done', (WidgetTester tester) async {
+  testWidgets('Aliran tambah barang (manual): + ADD ITEM -> Add item -> Fill in manually -> Item form -> Item saved -> Done',
+      (WidgetTester tester) async {
     final AppState state = _newState();
     addTearDown(state.dispose);
     _setupPhone(tester);
     await scanToChecklist(tester, state);
 
+    await tester.drag(find.byType(ListView).first, const Offset(0, -700));
+    await tester.pumpAndSettle();
     await tester.tap(find.text('+ ADD ITEM'));
     await tester.pumpAndSettle();
-    expect(find.text('AI Review'), findsOneWidget);
-    expect(find.text('Power bank'), findsWidgets);
+    // ONE entry: camera / gallery / manual chooser
+    expect(find.text('Add item'), findsOneWidget);
+    expect(find.text('CAMERA'), findsOneWidget);
+    expect(find.text('GALLERY'), findsOneWidget);
+    expect(find.text('FILL IN MANUALLY'), findsOneWidget);
 
-    await tester.drag(find.byType(ListView).last, const Offset(0, -400));
+    await tester.tap(find.text('FILL IN MANUALLY'));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('ACCEPT & SAVE'));
+    expect(find.text('Item form'), findsOneWidget);
+    await tester.enterText(find.byType(TextField).first, 'Power bank');
+    await tester.drag(find.byType(ListView).last, const Offset(0, -600));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('SAVE ITEM'));
     await tester.pumpAndSettle();
     expect(find.text('Item saved'), findsOneWidget);
     expect(state.itemByName('Power bank'), isNotNull);

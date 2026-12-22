@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../l10n.dart';
 import '../state/app_state.dart';
 import '../theme.dart';
+import 'all_items_screen.dart';
 import 'list_detail_screen.dart';
 
 /// Tab 2 — packing lists (v5 screen "5a · Senarai packing").
@@ -74,6 +75,16 @@ class ListsTab extends StatelessWidget {
               title: state.t('lists.title'),
               subtitle: state.t('lists.sub', args: <String, String>{'a': '$active', 'b': '$totalItems'}),
               titleSize: 34,
+            ),
+            const SizedBox(height: 8),
+            PillButton(
+              label: state.t('allItems.open', args: <String, String>{'n': '${state.totalCount}'}),
+              primary: false,
+              height: 44,
+              fontSize: 12,
+              onTap: () => Navigator.of(context).push(
+                MaterialPageRoute<void>(builder: (_) => AllItemsScreen(state: state)),
+              ),
             ),
             const SizedBox(height: 12),
             for (final PackingList l in state.lists) ...<Widget>[

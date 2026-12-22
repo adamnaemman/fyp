@@ -6,7 +6,7 @@ import '../state/app_state.dart';
 import '../theme.dart';
 import '../widgets/common.dart';
 import '../widgets/nav_bar.dart';
-import 'ai_review_screen.dart';
+import 'add_item_chooser.dart';
 import 'checklist_screen.dart';
 
 /// v5 screen "5h · Barang disimpan": success state with item summary.
@@ -29,7 +29,7 @@ class ItemSavedScreen extends StatelessWidget {
         return Stack(
           children: <Widget>[
             BgScaffold(
-              bottom: BottomNav(state: state, active: 1),
+              bottom: BottomNav(state: state, active: 0),
               child: Stack(
                 children: <Widget>[
                   ListView(
@@ -94,7 +94,7 @@ class ItemSavedScreen extends StatelessWidget {
                         label: state.t('savedItem.again'),
                         primary: false,
                         onTap: () => Navigator.of(context).pushReplacement(
-                          MaterialPageRoute<void>(builder: (_) => AiReviewScreen(state: state)),
+                          MaterialPageRoute<void>(builder: (_) => AddItemChooser(state: state)),
                         ),
                       ),
                     ],

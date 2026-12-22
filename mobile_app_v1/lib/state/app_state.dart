@@ -1,38 +1,71 @@
 import 'dart:async';
 
 import 'package:flutter/foundation.dart';
+import 'package:url_launcher/url_launcher.dart';
 
+import '../data/bag_repository.dart';
+import '../data/registry_seed.dart';
 import '../l10n.dart';
 import '../models/bagsense_models.dart';
 import '../models/inventory_round.dart';
 import '../models/item.dart';
 import '../services/ble_service.dart';
 import '../services/ble_service_factory.dart';
+import '../services/flutter_blue_plus_ble_service.dart';
+import '../services/location_service.dart';
+import '../services/mock_ble_service.dart';
+import '../services/notification_service.dart';
+import '../services/permission_service.dart';
 
 export '../models/bagsense_models.dart';
 
 /// App version shown on the Settings screen (kept in sync with pubspec.yaml).
 const String kAppVersion = '1.2.0';
 
-/// Single source of truth for the v5 UI: items, lists, language, onboarding,
-/// permissions, last-seen locations, pocket history, activity log and BLE.
+/// Single state layer for the UI: language, onboarding, permissions, BLE
+/// connection and GPS checkpoints. All item / list / round / log / last-seen
+/// data lives in [BagRepository] (one data layer, seed from the registry CSV).
 class AppState extends ChangeNotifier {
-  AppState({BleService? service, DateTime Function()? clock})
-      : _service = service ?? createBleService(),
-        _clock = clock ?? DateTime.now {
+  AppState({
+    BleService? service,
+    DateTime Function()? clock,
+    PermissionService? permissions,
+    LocationService? location,
+    BagRepository? repository,
+    NotificationService? notifications,
+    this.urlOpener,
+    String registryCsv = kRegistrySeedCsv,
+  })  : _service = service ?? createBleService(),
+        _clock = clock ?? DateTime.now,
+        _permissions = permissions ?? createPermissionService(),
+        _notifications = notifications ?? createNotificationService(),
+        repo = repository ?? BagRepository(clock: clock) {
+    _location = location ??
+        (_permissions.isSimulated
+            ? const SimulatedLocationService()
+            : const GeolocatorLocationService());
     _connectionSubscription = _service.connectionState.listen(_onConnectionState);
     _deviceSubscription = _service.discoveredDevices.listen(_onDevice);
     _roundSubscription = _service.rounds.listen(_onRound);
-    _seedData();
-    unawaited(_service.setExpected(_items));
+    repo.seed(now: _clock(), registryCsv: registryCsv);
+    unawaited(_service.setExpected(repo.items));
+    unawaited(refreshPermissions());
   }
 
-  final BleService _service;
+  BleService _service;
   final DateTime Function() _clock;
+  final PermissionService _permissions;
+  final NotificationService _notifications;
+  /// Test hook: replaces the platform URL launcher.
+  final Future<bool> Function(Uri uri)? urlOpener;
+  late final LocationService _location;
 
-  late final StreamSubscription<BleConnectionState> _connectionSubscription;
-  late final StreamSubscription<String> _deviceSubscription;
-  late final StreamSubscription<InventoryRound> _roundSubscription;
+  /// The single data layer (items, lists, rounds, readings, last-seen, log).
+  final BagRepository repo;
+
+  late StreamSubscription<BleConnectionState> _connectionSubscription;
+  late StreamSubscription<String> _deviceSubscription;
+  late StreamSubscription<InventoryRound> _roundSubscription;
 
   static const List<String> kCategories = <String>[
     'Elektronik',
@@ -43,13 +76,9 @@ class AppState extends ChangeNotifier {
     'Lain-lain',
   ];
 
-  /// Category chips shown on the review / form screens (the three most used).
   static const List<String> kTopCategories = <String>['Elektronik', 'Dokumen', 'Buku'];
-
   static const List<String> kPockets = <String>['A', 'B', 'C'];
   static const List<String> kSizes = <String>['Kecil', 'Sederhana', 'Besar'];
-
-  /// Colour swatch palette on "5f · Borang barang".
   static const List<int> kColors = <int>[
     0xFFE8502F,
     0xFFE58AA0,
@@ -59,32 +88,23 @@ class AppState extends ChangeNotifier {
     0xFF3A1F0F,
   ];
 
-  final List<NearbyDevice> _devices = <NearbyDevice>[];
-  final List<Item> _items = <Item>[];
-  final List<PackingList> _lists = <PackingList>[];
-  final List<LogEntry> _log = <LogEntry>[];
-  final Map<String, LastSeenLocation> _lastSeen = <String, LastSeenLocation>{};
-  final Map<String, List<PocketMove>> _pocketHistory = <String, List<PocketMove>>{};
-
   BleConnectionState _connectionState = BleConnectionState.disconnected;
-  DateTime? _lastSync;
-  String _status = '';
   bool _mockOn = false;
   bool _disposed = false;
   bool _searching = false;
   bool _inventoryBusy = false;
-  bool _hasRound = false;
   String _lang = L.en;
   bool _tourSeen = false;
   int? _tourStep;
-
-  // Onboarding + permissions state.
   bool _onboarded = false;
-  bool _btOff = false;
-  bool _gpsGranted = false;
+  final Map<AppPerm, PermStatus> _permStatus = <AppPerm, PermStatus>{
+    for (final AppPerm p in AppPerm.values) p: PermStatus.notAsked,
+  };
+  bool _btAdapterOn = true;
+  bool _locationUnavailable = false;
   bool _leftBehindAlert = true;
   String _wifiNetwork = 'KICT-Guest';
-
+  String _deviceName = 'BagSense-68CC';
   Completer<void>? _roundWaiter;
 
   // ------------------------------------------------------------- getters
@@ -92,83 +112,77 @@ class AppState extends ChangeNotifier {
   bool get tourSeen => _tourSeen;
   int? get tourStep => _tourStep;
   bool get onboarded => _onboarded;
-  bool get btOff => _btOff;
-  bool get gpsGranted => _gpsGranted;
+  bool get permissionsSimulated => _permissions.isSimulated;
+
+  /// Simulator (mock BLE) mode does not require Nearby devices.
+  bool get isSimulatorMode => _service is MockBleService;
+  bool get requiresNearby => !isSimulatorMode && !_permissions.isSimulated;
+
+  PermStatus permStatusFor(AppPerm perm) {
+    if (perm == AppPerm.nearby && !requiresNearby) return PermStatus.granted;
+    return _permStatus[perm] ?? PermStatus.notAsked;
+  }
+
+  bool permGranted(AppPerm perm) {
+    final PermStatus s = permStatusFor(perm);
+    return s == PermStatus.granted || s == PermStatus.limited;
+  }
+
+  bool get nearbyGranted => permGranted(AppPerm.nearby);
+  bool get gpsGranted => permGranted(AppPerm.location);
+  bool get locationApproximate => permStatusFor(AppPerm.location) == PermStatus.limited;
+  bool get cameraGranted => permGranted(AppPerm.camera);
+
+  bool get btAdapterOn => _btAdapterOn;
+  bool get btOff => !_btAdapterOn;
+  bool get locationUnavailable => _locationUnavailable;
   bool get leftBehindAlert => _leftBehindAlert;
   String get wifiNetwork => _wifiNetwork;
   BleConnectionState get connectionState => _connectionState;
   bool get isConnected => _connectionState == BleConnectionState.connected;
   bool get isSearching => _searching;
   bool get inventoryBusy => _inventoryBusy;
-  bool get hasRound => _hasRound;
-  DateTime? get lastSync => _lastSync;
-  String get status => _status;
+  bool get hasRound => repo.hasRound;
+  DateTime? get lastSync => repo.lastSync;
   bool get mockOn => _mockOn;
   DateTime get now => _clock();
+  String get connectedDeviceName => _deviceName;
 
-  List<NearbyDevice> get nearbyDevices => List<NearbyDevice>.unmodifiable(_devices);
-  List<String> get devices => _devices.map((NearbyDevice d) => d.name).toList(growable: false);
-  List<Item> get items => List<Item>.unmodifiable(_items);
-  List<PackingList> get lists => List<PackingList>.unmodifiable(_lists);
-  List<LogEntry> get log => List<LogEntry>.unmodifiable(_log);
+  List<NearbyDevice> get nearbyDevices => repo.nearbyDevices;
+  List<String> get devices => repo.nearbyDevices.map((NearbyDevice d) => d.name).toList(growable: false);
+  List<Item> get items => repo.items;
+  List<PackingList> get lists => repo.lists;
+  List<LogEntry> get log => repo.log;
+  List<InventoryRound> get rounds => repo.rounds;
 
-  int get totalCount => _items.length;
-  int get presentCount => _items.where((Item i) => i.present).length;
-  List<Item> get missingItems => _items.where((Item i) => !i.present).toList(growable: false);
-  bool get hasMissing => _hasRound && missingItems.isNotEmpty;
-
-  /// Items ordered by signal strength (strongest first), for the Find tab.
-  List<Item> get signalItems {
-    final List<Item> withRssi = _items.where((Item i) => i.lastRssi != null).toList();
-    withRssi.sort((Item a, Item b) => (b.lastRssi!).compareTo(a.lastRssi!));
-    return withRssi;
-  }
-
-  List<Item> get itemsWithReading => signalItems;
-
-  List<Item> itemsInPocket(String pocket) =>
-      _items.where((Item i) => i.pocket == pocket).toList(growable: false);
-
-  int pocketUpdateMinute(String pocket) {
-    final List<Item> inPocket = itemsInPocket(pocket);
-    int? latest;
-    for (final Item i in inPocket) {
-      final DateTime? t = i.lastSeen;
-      if (t != null) {
-        final int m = t.hour * 60 + t.minute;
-        if (latest == null || m > latest) latest = m;
-      }
-    }
-    final DateTime n = _clock();
-    return latest ?? (n.hour * 60 + n.minute);
-  }
-
-  LastSeenLocation? lastSeenFor(String name) => _lastSeen[name];
-  Map<String, LastSeenLocation> get allLastSeen => Map<String, LastSeenLocation>.unmodifiable(_lastSeen);
-
-  List<PocketMove> pocketHistoryFor(String name) =>
-      List<PocketMove>.unmodifiable(_pocketHistory[name] ?? const <PocketMove>[]);
+  int get totalCount => repo.totalCount;
+  int get presentCount => repo.presentCount;
+  List<Item> get missingItems => repo.missingItems;
+  bool get hasMissing => repo.hasMissing;
+  List<Item> get signalItems => repo.signalItems;
+  List<Item> get itemsWithReading => repo.itemsWithReading;
+  List<Item> itemsInPocket(String pocket) => repo.itemsInPocket(pocket);
+  int pocketUpdateMinute(String pocket) => repo.pocketUpdateMinute(pocket);
+  LastSeenLocation? lastSeenFor(String name) => repo.lastSeenFor(name);
+  Map<String, LastSeenLocation> get allLastSeen => repo.allLastSeen;
+  List<PocketMove> pocketHistoryFor(String name) => repo.pocketHistoryFor(name);
+  PackingList? listById(String id) => repo.listById(id);
+  PackingList get dailyList => repo.dailyList;
+  PackingList? get activeList => repo.activeList;
+  Item? itemByName(String name) => repo.itemByName(name);
+  Map<String, int> listCategoryCounts(PackingList list) => repo.listCategoryCounts(list);
+  List<Item> itemsOfList(PackingList list) => repo.itemsOfList(list);
 
   /// The demo foreign tag shown on "5d · Tag asing".
-  String get foreignEpc => 'E2806A96 0000 9027 FFFF 0099';
+  bool get hasForeignTag => _foreignTagSeen;
+  bool _foreignTagSeen = false;
+  String? _detectedForeignEpc;
+  String get foreignEpc => _detectedForeignEpc ?? 'E2806A96 0000 9027 FFFF 0099';
   int get foreignReads => 3;
   int get foreignRssi => -58;
   DateTime get foreignSeen => DateTime(now.year, now.month, now.day, 9, 44);
 
-  PackingList? listById(String id) {
-    for (final PackingList l in _lists) {
-      if (l.id == id) return l;
-    }
-    return null;
-  }
-
-  PackingList get dailyList => _lists.firstWhere(
-        (PackingList l) => l.id == 'daily',
-        orElse: () => _lists.first,
-      );
-
   String t(String key, {Map<String, String>? args}) => L.t(key, _lang, args: args);
-
   String timeLabel(DateTime time) => L.timeLabel(time, _lang, now: _clock());
 
   String listTitle(PackingList l) {
@@ -176,150 +190,9 @@ class AppState extends ChangeNotifier {
     return l.name;
   }
 
-  /// Short title used on the lists tab cards ("Harian", "Kelas pagi", ...).
   String listShortTitle(PackingList l) {
     if (l.key != null && L.has('${l.key!}.short')) return t('${l.key!}.short');
     return l.name;
-  }
-
-  Item? itemByName(String name) {
-    for (final Item i in _items) {
-      if (i.name == name) return i;
-    }
-    return null;
-  }
-
-  /// Number of items in a packing list grouped by category, in catalogue order.
-  Map<String, int> listCategoryCounts(PackingList list) {
-    final Map<String, int> out = <String, int>{};
-    for (final String name in list.items) {
-      final Item? it = itemByName(name);
-      final String cat = it?.category ?? 'Lain-lain';
-      out[cat] = (out[cat] ?? 0) + 1;
-    }
-    return out;
-  }
-
-  // ------------------------------------------------------------- seeding
-  void _seedData() {
-    final DateTime n = _clock();
-    final DateTime readAt = DateTime(n.year, n.month, n.day, 8, 12);
-    // id, name, pocket, category, present, rssi, epc suffix, registered, note
-    const List<List<Object?>> seeds = <List<Object?>>[
-      <Object?>['1', 'Wallet', 'A', 'Lain-lain', false, -41, '0004', 1, null],
-      <Object?>['2', 'Keys', 'A', 'Lain-lain', true, -58, '0005', 1, null],
-      <Object?>['3', 'Phone', 'B', 'Elektronik', true, -62, '0006', 2, null],
-      <Object?>['4', 'Water bottle', 'B', 'Makanan/Minuman', true, -66, '0007', 1, null],
-      <Object?>['5', 'Notebook', 'C', 'Buku', false, null, '0008', 5, null],
-      <Object?>[
-        '6',
-        'Charger',
-        'C',
-        'Elektronik',
-        true,
-        -72,
-        '0009',
-        4,
-        'Pengecas 20W · putih',
-      ],
-    ];
-    for (final List<Object?> s in seeds) {
-      _items.add(Item(
-        id: s[0] as String,
-        name: s[1] as String,
-        pocket: s[2] as String,
-        category: s[3] as String,
-        present: s[4] as bool,
-        lastRssi: s[5] as int?,
-        lastSeen: readAt,
-        epc: 'E2806A96 0000 8027 FFFF ${s[6] as String}',
-        registeredAt: DateTime(2026, 12, s[7] as int, 9, 5),
-        description: s[8] as String?,
-      ));
-    }
-
-    final DateTime seenAt = DateTime(n.year, n.month, n.day, 10, 2);
-    for (final String name in <String>['Wallet', 'Notebook']) {
-      _lastSeen[name] = LastSeenLocation(
-        lat: 3.25264,
-        lng: 101.73728,
-        label: 'Depan KICT, IIUM · Gombak',
-        shortLabel: 'KICT',
-        time: seenAt,
-        accuracyM: 15,
-        reasonSeconds: 15,
-        distanceKm: 1.2,
-      );
-    }
-
-    // Pocket history (newest first): Charger moved A -> B -> C like FigCraft 2b.
-    _pocketHistory['Charger'] = <PocketMove>[
-      PocketMove(pocket: 'C', time: readAt),
-      PocketMove(pocket: 'B', time: DateTime(2026, 12, 2, 14, 20)),
-      PocketMove(pocket: 'A', time: DateTime(2026, 12, 1, 9, 5)),
-    ];
-    for (final Item i in _items) {
-      if (i.name == 'Charger') continue;
-      _pocketHistory[i.name] = <PocketMove>[PocketMove(pocket: i.pocket, time: readAt)];
-    }
-
-    _lists.addAll(<PackingList>[
-      PackingList(
-        id: 'daily',
-        key: 'lists.daily',
-        name: 'Harian',
-        items: <String>['Wallet', 'Keys', 'Phone', 'Water bottle', 'Notebook', 'Charger'],
-        active: true,
-        lastUsed: DateTime(n.year, n.month, n.day, 9, 41),
-      ),
-      PackingList(
-        id: 'class',
-        key: 'lists.class',
-        name: 'Kelas pagi',
-        items: <String>['Phone', 'Water bottle', 'Notebook', 'Charger'],
-        active: true,
-        lastUsed: DateTime(2026, 12, 16, 18, 30),
-      ),
-      PackingList(
-        id: 'trip',
-        key: 'lists.trip',
-        name: 'Perjalanan',
-        items: <String>['Wallet', 'Keys', 'Phone', 'Water bottle', 'Notebook'],
-        lastUsed: DateTime(2026, 12, 12, 18, 20),
-      ),
-    ]);
-
-    // Demo devices remembered from earlier scans (FigCraft "1 · Connect").
-    _devices.addAll(<NearbyDevice>[
-      NearbyDevice(name: 'BagSense-68CC', lastSeen: n.subtract(const Duration(minutes: 2))),
-      NearbyDevice(name: 'BagSense-9A99', lastSeen: n.subtract(const Duration(minutes: 5))),
-    ]);
-
-    // Activity log (newest first) matching the History screen.
-    final DateTime today0941 = DateTime(n.year, n.month, n.day, 9, 41);
-    final DateTime yesterday1820 = DateTime(n.year, n.month, n.day - 1, 18, 20);
-    _log.addAll(<LogEntry>[
-      LogEntry(
-        type: LogType.scan,
-        time: today0941,
-        present: 4,
-        total: 6,
-        zipOpen: false,
-        itemName: 'Wallet',
-        pocket: 'A',
-      ),
-      LogEntry(type: LogType.missing, time: today0941, itemName: 'Wallet', pocket: 'A'),
-      LogEntry(type: LogType.scan, time: readAt, present: 6, total: 6, zipOpen: true),
-      LogEntry(
-        type: LogType.added,
-        time: DateTime(n.year, n.month, n.day, 8, 5),
-        itemName: 'Charger',
-        note: 'EPC 8027…0009 · Elektronik',
-      ),
-      LogEntry(type: LogType.scan, time: yesterday1820, present: 6, total: 6, zipOpen: false),
-    ]);
-    _hasRound = true;
-    _lastSync = today0941;
   }
 
   // ------------------------------------------------------------- actions
@@ -350,19 +223,12 @@ class AppState extends ChangeNotifier {
     _notify();
   }
 
-  void setBtOff(bool off) {
-    _btOff = off;
-    _notify();
-  }
-
-  void setGpsGranted(bool granted) {
-    _gpsGranted = granted;
-    _notify();
-  }
-
   void setLeftBehindAlert(bool on) {
     _leftBehindAlert = on;
     _notify();
+    if (on && !permGranted(AppPerm.notifications)) {
+      unawaited(requestPermission(AppPerm.notifications));
+    }
   }
 
   void setWifiNetwork(String name) {
@@ -370,7 +236,87 @@ class AppState extends ChangeNotifier {
     _notify();
   }
 
-  /// First SCAN when disconnected: discover device, connect, read status.
+  // ------------------------------------------------------------- permissions
+  Future<void> refreshPermissions() async {
+    for (final AppPerm p in AppPerm.values) {
+      _permStatus[p] = await _permissions.status(p);
+    }
+    _btAdapterOn = await _permissions.bluetoothAdapterOn();
+    _notify();
+  }
+
+  Future<PermStatus> requestPermission(AppPerm perm) async {
+    if (perm == AppPerm.nearby && !requiresNearby) {
+      _permStatus[perm] = PermStatus.granted;
+      _notify();
+      return PermStatus.granted;
+    }
+    final PermStatus next = await _permissions.request(perm);
+    _permStatus[perm] = next;
+    _notify();
+    return next;
+  }
+
+  Future<void> requestNearbyAndLocation() async {
+    if (requiresNearby) await requestPermission(AppPerm.nearby);
+    await requestPermission(AppPerm.location);
+    await refreshBluetoothAdapter();
+  }
+
+  Future<void> refreshBluetoothAdapter() async {
+    _btAdapterOn = await _permissions.bluetoothAdapterOn();
+    _notify();
+  }
+
+  Future<void> turnOnBluetooth() async {
+    await _permissions.turnOnBluetooth();
+    await refreshBluetoothAdapter();
+  }
+
+  Future<void> openSystemSettings() => _permissions.openSettings();
+
+  Future<void> simulateBtOff(bool off) async {
+    await _permissions.simulateAdapterOff(off);
+    await refreshBluetoothAdapter();
+  }
+
+  // ------------------------------------------------------------- app mode / maps / export
+  /// Settings → mode switch: simulator (MockBleService) or real BLE.
+  void setSimulatorMode(bool simulator) {
+    if (isSimulatorMode == simulator) return;
+    unawaited(_connectionSubscription.cancel());
+    unawaited(_deviceSubscription.cancel());
+    unawaited(_roundSubscription.cancel());
+    unawaited(_service.dispose());
+    _service = simulator ? MockBleService() : FlutterBluePlusBleService();
+    _connectionSubscription = _service.connectionState.listen(_onConnectionState);
+    _deviceSubscription = _service.discoveredDevices.listen(_onDevice);
+    _roundSubscription = _service.rounds.listen(_onRound);
+    _connectionState = BleConnectionState.disconnected;
+    unawaited(refreshPermissions());
+    _notify();
+  }
+
+  /// Opens a URL in an external app (Google Maps). Injectable for tests.
+  Future<bool> openUrl(Uri uri) async {
+    try {
+      final Future<bool> Function(Uri)? opener = urlOpener;
+      if (opener != null) return await opener(uri);
+      return await launchUrl(uri, mode: LaunchMode.externalApplication);
+    } catch (_) {
+      return false;
+    }
+  }
+
+  Uri mapsUri(LastSeenLocation last) => Uri.parse(
+        'https://www.google.com/maps/search/?api=1&query=${last.lat.toStringAsFixed(5)},${last.lng.toStringAsFixed(5)}',
+      );
+
+  /// CSV / JSON export of the repository (Settings → Export data).
+  String exportCsv() => repo.exportCsv();
+  String exportJson() => repo.exportJson();
+
+  // ------------------------------------------------------------- BLE / scan
   Future<void> connectBag() async {
     if (isConnected) {
       await refreshStatus();
@@ -379,8 +325,7 @@ class AppState extends ChangeNotifier {
     _searching = true;
     _notify();
     await _service.scan();
-    // Give the BLE stream a moment to deliver the discovered device event.
-    if (!_devices.any((NearbyDevice d) => d.name == 'BagSense-68CC')) {
+    if (!repo.nearbyDevices.any((NearbyDevice d) => d.name == 'BagSense-68CC')) {
       await Future<void>.delayed(const Duration(milliseconds: 30));
     }
     _searching = false;
@@ -390,11 +335,8 @@ class AppState extends ChangeNotifier {
     _notify();
   }
 
-  /// SCAN when connected: ask the bag for one inventory round and wait for it.
   Future<void> requestScan() async {
-    if (!isConnected) {
-      return;
-    }
+    if (!isConnected) return;
     _inventoryBusy = true;
     _notify();
     final Completer<void> waiter = Completer<void>();
@@ -421,19 +363,14 @@ class AppState extends ChangeNotifier {
 
   Future<void> disconnectBag() async {
     await _service.disconnect();
-    _status = '';
     _notify();
   }
 
   Future<void> refreshStatus() async {
     try {
-      _status = await _service.readStatus();
+      _mockOn = await _service.readStatus() != '';
     } catch (_) {
-      _status = '';
-    }
-    final List<String> f = _status.split(',');
-    if (f.length >= 2) {
-      _mockOn = f[1].trim() == 'm';
+      _mockOn = false;
     }
     _notify();
   }
@@ -447,19 +384,9 @@ class AppState extends ChangeNotifier {
     await refreshStatus();
   }
 
+  // ------------------------------------------------------------- mutations
   void changePocket(String itemName, String pocket) {
-    final Item? item = itemByName(itemName);
-    if (item == null) return;
-    final int idx = _items.indexWhere((Item i) => i.name == itemName);
-    final DateTime at = _clock();
-    _items[idx] = item.copyWith(pocket: pocket);
-    final List<PocketMove> hist = <PocketMove>[...?_pocketHistory[itemName]];
-    if (hist.isEmpty || hist.first.pocket != pocket) {
-      hist.insert(0, PocketMove(pocket: pocket, time: at));
-    }
-    _pocketHistory[itemName] = hist;
-    _log.insert(0, LogEntry(type: LogType.pocket, time: at, itemName: itemName, pocket: pocket));
-    _trimLog();
+    repo.changePocket(itemName, pocket);
     _notify();
   }
 
@@ -476,135 +403,115 @@ class AppState extends ChangeNotifier {
     String? epc,
     String? listNote,
   }) {
-    final String trimmed = name.trim();
-    if (trimmed.isEmpty) return null;
-    final DateTime at = _clock();
-    Item? item = itemByName(trimmed);
-    if (item == null) {
-      item = Item(
-        id: 'manual-${at.microsecondsSinceEpoch}',
-        name: trimmed,
-        epc: epc ?? '—',
-        pocket: pocket,
-        present: true,
-        category: category,
-        lastSeen: at,
-        description: description,
-        size: size,
-        color: color,
-        registeredAt: at,
-      );
-      _items.add(item);
-      _pocketHistory[trimmed] = <PocketMove>[PocketMove(pocket: pocket, time: at)];
-      unawaited(_service.setExpected(_items));
-    }
-    if (addToList) {
-      final String targetId = listId ?? 'daily';
-      final int li = _lists.indexWhere((PackingList l) => l.id == targetId);
-      if (li >= 0) {
-        final PackingList l = _lists[li];
-        if (!l.items.contains(trimmed)) {
-          final List<String> next = <String>[...l.items, trimmed];
-          _lists[li] = l.copyWith(items: next, lastUsed: at);
-        }
-      }
-    }
-    _log.insert(
-      0,
-      LogEntry(
-        type: LogType.added,
-        time: at,
-        itemName: trimmed,
-        note: listNote ?? 'EPC ${L.epcShort(epc ?? '—')} · $category',
-      ),
+    final Item? item = repo.addItem(
+      name: name,
+      category: category,
+      pocket: pocket,
+      listId: listId,
+      addToList: addToList,
+      description: description,
+      size: size,
+      color: color,
+      epc: epc,
+      listNote: listNote,
     );
-    _trimLog();
-    _notify();
+    if (item != null) {
+      unawaited(_service.setExpected(repo.items));
+      _notify();
+    }
     return item;
   }
 
-  /// Bulk add used by "5g · Semakan banyak" (one entry per draft).
   void addDrafts(List<ItemDraft> drafts, {String? listId}) {
-    for (final ItemDraft d in drafts) {
-      final String nm = d.qty > 1 ? '${d.name} ×${d.qty}' : d.name;
-      addItem(
-        name: nm,
-        category: d.category,
-        pocket: d.pocket,
-        listId: listId,
-        addToList: true,
-        description: d.description,
-      );
-    }
+    repo.addDrafts(drafts, listId: listId);
+    unawaited(_service.setExpected(repo.items));
+    _notify();
   }
 
-  /// Removes an item from the catalogue, every packing list, and its saved
-  /// last-seen location. Returns false if no item with that name exists.
-  bool removeItem(String name) {
-    final int idx = _items.indexWhere((Item i) => i.name == name);
-    if (idx < 0) return false;
-    _items.removeAt(idx);
-    _lastSeen.remove(name);
-    _pocketHistory.remove(name);
-    for (int li = 0; li < _lists.length; li++) {
-      final PackingList l = _lists[li];
-      if (l.items.contains(name)) {
-        _lists[li] = l.copyWith(
-          items: l.items.where((String n) => n != name).toList(growable: false),
-          lastUsed: _clock(),
-        );
-      }
+  bool updateItem(
+    String currentName, {
+    String? name,
+    String? category,
+    String? pocket,
+    String? description,
+    String? size,
+    String? color,
+    String? epc,
+  }) {
+    final bool ok = repo.updateItem(
+      currentName,
+      name: name,
+      category: category,
+      pocket: pocket,
+      description: description,
+      size: size,
+      color: color,
+      epc: epc,
+    );
+    if (ok) {
+      unawaited(_service.setExpected(repo.items));
+      _notify();
     }
-    _log.insert(0, LogEntry(type: LogType.removed, time: _clock(), itemName: name));
-    _trimLog();
-    unawaited(_service.setExpected(_items));
-    _notify();
-    return true;
+    return ok;
+  }
+
+  bool removeItem(String name) {
+    final bool ok = repo.removeItem(name);
+    if (ok) {
+      unawaited(_service.setExpected(repo.items));
+      _notify();
+    }
+    return ok;
   }
 
   PackingList addList(String name) {
-    final DateTime at = _clock();
-    final PackingList l = PackingList(
-      id: 'list-${at.microsecondsSinceEpoch}',
-      name: name.trim().isEmpty ? 'Senarai' : name.trim(),
-      items: const <String>[],
-      lastUsed: at,
-    );
-    _lists.add(l);
+    final PackingList l = repo.addList(name);
     _notify();
     return l;
   }
 
   void toggleListItem(String listId, String itemName) {
-    final int li = _lists.indexWhere((PackingList l) => l.id == listId);
-    if (li < 0) return;
-    final PackingList l = _lists[li];
-    final List<String> next = <String>[...l.items];
-    if (next.contains(itemName)) {
-      next.remove(itemName);
-    } else {
-      next.add(itemName);
-      if (itemByName(itemName) == null) {
-        _items.add(Item(
-          id: 'list-${_clock().microsecondsSinceEpoch}',
-          name: itemName,
-          epc: '—',
-          pocket: 'A',
-          present: true,
-          category: 'Lain-lain',
-          lastSeen: _clock(),
-        ));
-        unawaited(_service.setExpected(_items));
-      }
-    }
-    _lists[li] = l.copyWith(items: next, lastUsed: _clock());
+    repo.toggleListItem(listId, itemName);
+    unawaited(_service.setExpected(repo.items));
     _notify();
   }
 
-  void _trimLog() {
-    if (_log.length > 40) {
-      _log.removeRange(40, _log.length);
+  /// Switches the active packing list (connected-state list switcher).
+  void setActiveList(String id) {
+    repo.setActiveList(id);
+    _notify();
+  }
+
+  /// Settings → Delete my data: wipes the repository.
+  void deleteAllData() {
+    repo.clearAll();
+    _locationUnavailable = false;
+    _notify();
+  }
+
+  /// Demo scenarios (Settings): re-seed, all present, missing 2, foreign tag.
+  void applyScenario(String id) {
+    if (id == 'all_present') {
+      repo.applyRound(InventoryRound(
+        timestamp: _clock(),
+        items: repo.items
+            .map((Item i) => i.copyWith(present: true, lastRssi: i.lastRssi ?? -60))
+            .toList(growable: false),
+      ));
+      _foreignTagSeen = false;
+    } else {
+      // 'missing_two' (4 of 6 present) or 'foreign_tag' — start from the seed.
+      repo.seed(now: _clock());
+      _foreignTagSeen = id == 'foreign_tag';
     }
+    unawaited(_service.setExpected(repo.items));
+    _notify();
+  }
+
+  void dismissForeignTag() {
+    _foreignTagSeen = false;
+    _detectedForeignEpc = null;
+    _notify();
   }
 
   // ------------------------------------------------------------- service events
@@ -614,77 +521,80 @@ class AppState extends ChangeNotifier {
   }
 
   void _onDevice(String name) {
-    final int i = _devices.indexWhere((NearbyDevice d) => d.name == name);
-    final NearbyDevice next = NearbyDevice(name: name, lastSeen: _clock(), paired: isConnected);
-    if (i >= 0) {
-      _devices[i] = next;
-    } else {
-      _devices.insert(0, next);
-    }
+    _deviceName = name;
+    repo.addDevice(name, _clock(), paired: isConnected);
     _notify();
   }
 
   void _onRound(InventoryRound round) {
-    final Map<String, bool> wasPresent = <String, bool>{
-      for (final Item i in _items) i.name: i.present,
-    };
-    final Map<String, Item> byName = <String, Item>{for (final Item i in _items) i.name: i};
-    for (final Item r in round.items) {
-      final Item? old = byName[r.name];
-      final Item merged = old == null
-          ? r
-          : old.copyWith(
-              present: r.present,
-              lastSeen: r.lastSeen ?? old.lastSeen,
-              lastRssi: r.lastRssi ?? old.lastRssi,
-              pocket: old.pocket,
-              category: old.category,
-            );
-      final int idx = _items.indexWhere((Item i) => i.name == r.name);
-      if (idx >= 0) {
-        _items[idx] = merged;
-      } else {
-        _items.add(merged);
-      }
-      // present -> missing: record the last-seen checkpoint (phone GPS).
-      if (wasPresent[r.name] == true && !r.present) {
-        _lastSeen[r.name] = LastSeenLocation(
-          lat: 3.25264,
-          lng: 101.73728,
-          label: 'Depan KICT, IIUM · Gombak',
-          shortLabel: 'KICT',
-          time: round.timestamp,
-          accuracyM: 15,
-          reasonSeconds: 15,
-          distanceKm: 1.2,
-        );
-        _log.insert(
-          0,
-          LogEntry(type: LogType.missing, time: round.timestamp, itemName: r.name, pocket: merged.pocket),
-        );
-      }
+    final List<Item> newlyMissing = repo.applyRound(round);
+    for (final Item m in newlyMissing) {
+      unawaited(_saveCheckpoint(m.name, round.timestamp));
     }
-    _hasRound = true;
-    _lastSync = round.timestamp;
-    final Item? firstMissing = _items.where((Item i) => !i.present).toList().isEmpty
-        ? null
-        : _items.firstWhere((Item i) => !i.present);
-    _log.insert(
-      0,
-      LogEntry(
-        type: LogType.scan,
-        time: round.timestamp,
-        present: _items.where((Item i) => i.present).length,
-        total: _items.length,
-        zipOpen: true,
-        itemName: firstMissing?.name,
-        pocket: firstMissing?.pocket,
-      ),
-    );
-    _trimLog();
+    if (newlyMissing.isNotEmpty && _leftBehindAlert) {
+      unawaited(_notifications.showMissing(
+        title: t('notif.title'),
+        body: t('notif.body', args: <String, String>{
+          'n': '${newlyMissing.length}',
+          'names': newlyMissing.map((Item i) => i.name).join(', '),
+        }),
+      ));
+    }
+    _detectForeign(round);
     if (_roundWaiter != null && !_roundWaiter!.isCompleted) {
       _roundWaiter!.complete();
     }
+    _notify();
+  }
+
+  static String _normEpc(String s) => s.toUpperCase().replaceAll(RegExp(r'\s+'), '');
+
+  /// A reading whose EPC is not in the catalogue marks a foreign tag.
+  void _detectForeign(InventoryRound round) {
+    if (round.readings.isEmpty) return;
+    final Set<String> known = repo.items.map((Item i) => _normEpc(i.epc)).toSet();
+    for (final reading in round.readings) {
+      if (reading.present && reading.epc.isNotEmpty && !known.contains(_normEpc(reading.epc))) {
+        _foreignTagSeen = true;
+        _detectedForeignEpc = reading.epc;
+        return;
+      }
+    }
+  }
+
+  /// GPS checkpoint for a tag that just went missing. Uses the real phone
+  /// location when location is granted; otherwise marks it unavailable.
+  Future<void> _saveCheckpoint(String name, DateTime at) async {
+    final PermStatus loc = permStatusFor(AppPerm.location);
+    if (loc != PermStatus.granted && loc != PermStatus.limited) {
+      _locationUnavailable = true;
+      repo.setLastSeen(name, null);
+      _notify();
+      return;
+    }
+    final GeoFix? fix = await _location.current();
+    if (fix == null) {
+      _locationUnavailable = true;
+      repo.setLastSeen(name, null);
+      _notify();
+      return;
+    }
+    _locationUnavailable = false;
+    final bool approx = loc == PermStatus.limited || fix.accuracyM > 1000;
+    repo.setLastSeen(
+      name,
+      LastSeenLocation(
+        lat: fix.lat,
+        lng: fix.lng,
+        label: '${fix.lat.toStringAsFixed(5)}, ${fix.lng.toStringAsFixed(5)}',
+        shortLabel: '±${fix.accuracyM.round()} m',
+        time: at,
+        accuracyM: fix.accuracyM.round(),
+        approximate: approx,
+        reasonSeconds: 0,
+        distanceKm: 0,
+      ),
+    );
     _notify();
   }
 
@@ -696,9 +606,9 @@ class AppState extends ChangeNotifier {
   @override
   void dispose() {
     _disposed = true;
-    unawaited(_connectionSubscription.cancel());
-    unawaited(_deviceSubscription.cancel());
-    unawaited(_roundSubscription.cancel());
+    _connectionSubscription.cancel();
+    _deviceSubscription.cancel();
+    _roundSubscription.cancel();
     unawaited(_service.dispose());
     super.dispose();
   }

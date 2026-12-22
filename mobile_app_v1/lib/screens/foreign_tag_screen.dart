@@ -93,7 +93,10 @@ class ForeignTagScreen extends StatelessWidget {
               PillButton(
                 label: state.t('foreign.ignore'),
                 primary: false,
-                onTap: () => Navigator.of(context).maybePop(),
+                onTap: () {
+                  state.dismissForeignTag();
+                  Navigator.of(context).maybePop();
+                },
               ),
             ],
           ),

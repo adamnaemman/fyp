@@ -4,10 +4,10 @@ import '../state/app_state.dart';
 import '../theme.dart';
 import '../widgets/nav_bar.dart';
 import '../widgets/tour_overlay.dart';
+import 'beg_tab.dart';
 import 'checklist_screen.dart';
-import 'connect_tab.dart';
+import 'find_hub_screen.dart';
 import 'lists_tab.dart';
-import 'search_tab.dart';
 import 'settings_tab.dart';
 
 /// Home shell with the v5 bottom navigation (Beg / Senarai / Cari / Tetapan).
@@ -68,9 +68,9 @@ class _HomeShellState extends State<HomeShell> {
               child: IndexedStack(
                 index: _index,
                 children: <Widget>[
-                  ConnectTab(state: s),
+                  BegTab(state: s),
                   ListsTab(state: s),
-                  SearchTab(state: s),
+                  FindHubScreen(state: s),
                   SettingsTab(state: s),
                 ],
               ),

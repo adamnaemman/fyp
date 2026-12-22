@@ -33,6 +33,7 @@ class AiSuggestion {
     required this.candidates,
     required this.category,
     this.model,
+    this.confidence,
   });
 
   final String name;
@@ -40,15 +41,25 @@ class AiSuggestion {
   final String category;
   final String? model;
 
+  /// Model confidence 0..1 when the proxy sends it; null when it does not.
+  final double? confidence;
+
+  /// Low confidence (< 0.5) — the UI must warn and let the user correct it.
+  bool get lowConfidence => confidence != null && confidence! < 0.5;
+
   @override
   String toString() => 'AiSuggestion(name: $name, candidates: $candidates, category: $category)';
 }
 
 /// Client untuk proxy AI (Apps Script) — hantar gambar base64, terima cadangan.
 class AiAutofillService {
-  AiAutofillService({http.Client? client}) : _client = client ?? http.Client();
+  AiAutofillService({http.Client? client, this.timeout = const Duration(seconds: 45)})
+      : _client = client ?? http.Client();
 
   final http.Client _client;
+
+  /// Per-request timeout (overridable in tests).
+  final Duration timeout;
 
   Future<AiSuggestion> suggestFromImage(Uint8List imageBytes, {String mime = 'image/jpeg'}) async {
     final String body = jsonEncode(<String, String>{
@@ -66,7 +77,7 @@ class AiAutofillService {
         ..headers['Content-Type'] = 'text/plain;charset=utf-8'
         ..body = body;
       final http.StreamedResponse first =
-          await _client.send(req).timeout(const Duration(seconds: 45));
+          await _client.send(req).timeout(timeout);
 
       if (_isRedirect(first.statusCode)) {
         final String? loc = first.headers['location'];
@@ -75,7 +86,7 @@ class AiAutofillService {
           throw AiAutofillException('redirect_tanpa_location');
         }
         final http.Response resp =
-            await _client.get(Uri.parse(loc)).timeout(const Duration(seconds: 45));
+            await _client.get(Uri.parse(loc)).timeout(timeout);
         if (resp.statusCode != 200) {
           throw AiAutofillException('HTTP ${resp.statusCode}');
         }
@@ -142,11 +153,15 @@ class AiAutofillService {
       category = hit.isNotEmpty ? hit.first : 'Lain-lain';
     }
 
+    final dynamic rawConf = data['confidence'];
+    final double? confidence = rawConf is num ? rawConf.toDouble() : null;
+
     return AiSuggestion(
       name: name,
       candidates: cands.take(3).toList(growable: false),
       category: category,
       model: data['model'] as String?,
+      confidence: confidence,
     );
   }
 }

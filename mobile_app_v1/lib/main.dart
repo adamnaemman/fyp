@@ -33,20 +33,47 @@ class BagSenseApp extends StatelessWidget {
 
 /// First run: splash -> permissions (0a) -> welcome (0b) -> system permission
 /// (0c) -> home shell. Later launches go straight to the shell.
-class RootGate extends StatelessWidget {
+class RootGate extends StatefulWidget {
   const RootGate({super.key, required this.state});
 
   final AppState state;
 
   @override
+  State<RootGate> createState() => _RootGateState();
+}
+
+/// Owns the app-lifecycle hook: on resume the permission status is re-queried
+/// (the user may have changed it in Android Settings, or "Only this time" may
+/// have expired). The app never assumes a permission is still granted.
+class _RootGateState extends State<RootGate> with WidgetsBindingObserver {
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) {
+      widget.state.refreshPermissions();
+    }
+  }
+
+  @override
   Widget build(BuildContext context) {
     return ListenableBuilder(
-      listenable: state,
+      listenable: widget.state,
       builder: (BuildContext context, _) {
-        if (!state.onboarded) {
-          return OnboardingFlow(state: state);
+        if (!widget.state.onboarded) {
+          return OnboardingFlow(state: widget.state);
         }
-        return HomeShell(state: state);
+        return HomeShell(state: widget.state);
       },
     );
   }

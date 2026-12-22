@@ -37,6 +37,10 @@ dependencies:
   flutter_blue_plus: ^2.3.15
   http: ^1.7.0
   image_picker: ^1.2.4
+  permission_handler: ^13.1.1
+  geolocator: ^14.2.0
+  flutter_local_notifications: ^23.2.0
+  url_launcher: ^6.3.3
 
 dev_dependencies:
   flutter_test:
@@ -62,6 +66,7 @@ flutter:
 
   assets:
     - assets/img/bag3d.png
+    - assets/data/registry_tag_barang_v1.csv
 
   fonts:
     - family: Poppins

@@ -257,7 +257,7 @@ class BsField extends StatelessWidget {
       style: const TextStyle(fontFamily: 'Poppins', fontSize: 14, fontWeight: FontWeight.w500, color: BS.ink),
       decoration: InputDecoration(
         hintText: hint,
-        hintStyle: const TextStyle(fontSize: 14, color: BS.inkMuted),
+        hintStyle: const TextStyle(fontSize: 14, color: BS.ink2),
         filled: true,
         fillColor: const Color(0xFFFDFAF2),
         isDense: true,

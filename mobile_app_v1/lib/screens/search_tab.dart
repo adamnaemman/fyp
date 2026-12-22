@@ -66,9 +66,15 @@ class SearchTab extends StatelessWidget {
                     Row(
                       crossAxisAlignment: CrossAxisAlignment.center,
                       children: <Widget>[
-                        Text(
-                          '${strongest.lastRssi} dBm',
-                          style: const TextStyle(fontFamily: 'SonsieOne', fontSize: 32, color: BS.ink, height: 1.2),
+                        Flexible(
+                          child: FittedBox(
+                            fit: BoxFit.scaleDown,
+                            alignment: Alignment.centerLeft,
+                            child: Text(
+                              '${strongest.lastRssi} dBm',
+                              style: const TextStyle(fontFamily: 'SonsieOne', fontSize: 32, color: BS.ink, height: 1.2),
+                            ),
+                          ),
                         ),
                         const SizedBox(width: 10),
                         Expanded(

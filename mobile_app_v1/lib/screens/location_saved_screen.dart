@@ -111,12 +111,16 @@ class LocationSavedScreen extends StatelessWidget {
           Expanded(
             child: Text(label, style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w500, color: BS.kicker)),
           ),
-          Text(
-            value,
-            style: TextStyle(
-              fontSize: 14,
-              fontWeight: emphasis ? FontWeight.w600 : FontWeight.w500,
-              color: emphasis ? BS.accent : BS.ink,
+          const SizedBox(width: 8),
+          Flexible(
+            child: Text(
+              value,
+              textAlign: TextAlign.end,
+              style: TextStyle(
+                fontSize: 14,
+                fontWeight: emphasis ? FontWeight.w600 : FontWeight.w500,
+                color: emphasis ? BS.accent : BS.ink,
+              ),
             ),
           ),
         ],

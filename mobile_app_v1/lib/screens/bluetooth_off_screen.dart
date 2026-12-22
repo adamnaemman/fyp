@@ -3,7 +3,6 @@ import 'package:flutter/material.dart';
 import '../state/app_state.dart';
 import '../theme.dart';
 import '../widgets/common.dart';
-import 'system_permission_screen.dart';
 
 /// v5 screen "0d · Bluetooth mati": explains how to turn Bluetooth + location
 /// on. Reached from the Connect tab when the adapter is off.
@@ -24,10 +23,7 @@ class BluetoothOffScreen extends StatelessWidget {
                 title: state.t('bt.title'),
                 subtitle: state.t('bt.sub'),
                 titleSize: 27,
-                onBack: () {
-                  state.setBtOff(false);
-                  Navigator.of(context).maybePop();
-                },
+                onBack: () => Navigator.of(context).maybePop(),
               ),
               const SizedBox(height: 12),
               Column(
@@ -77,25 +73,18 @@ class BluetoothOffScreen extends StatelessWidget {
               const SizedBox(height: 12),
               PillButton(
                 label: state.t('bt.open'),
-                onTap: () {
-                  Navigator.of(context).push(
-                    MaterialPageRoute<void>(
-                      builder: (_) => SystemPermissionScreen(
-                        state: state,
-                        onDone: () => Navigator.of(context).maybePop(),
-                        onBack: () => Navigator.of(context).maybePop(),
-                      ),
-                    ),
-                  );
+                onTap: () async {
+                  await state.turnOnBluetooth();
+                  if (context.mounted && state.btAdapterOn) Navigator.of(context).maybePop();
                 },
               ),
               const SizedBox(height: 12),
               PillButton(
                 label: state.t('bt.retry'),
                 primary: false,
-                onTap: () {
-                  state.setBtOff(false);
-                  Navigator.of(context).maybePop();
+                onTap: () async {
+                  await state.refreshBluetoothAdapter();
+                  if (context.mounted && state.btAdapterOn) Navigator.of(context).maybePop();
                 },
               ),
             ],

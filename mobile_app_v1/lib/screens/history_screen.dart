@@ -62,7 +62,7 @@ class _HistoryScreenState extends State<HistoryScreen> {
           if (!days.contains(d)) days.add(d);
         }
         return BgScaffold(
-          bottom: BottomNav(state: s, active: 3),
+          bottom: BottomNav(state: s, active: 2),
           child: Stack(
             children: <Widget>[
               ListView(

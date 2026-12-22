@@ -1,4 +1,5 @@
 import 'item.dart';
+import 'scan_reading.dart';
 
 /// Satu pusingan inventory (satu buka-tutup zip).
 ///
@@ -9,10 +10,14 @@ class InventoryRound {
   const InventoryRound({
     required this.timestamp,
     required this.items,
+    this.readings = const <ScanReading>[],
   });
 
   final DateTime timestamp;
   final List<Item> items;
+
+  /// Raw tag readings (EPC + RSSI) reported by the bag for this round.
+  final List<ScanReading> readings;
 
   /// Bilangan item yang hadir — hasil kiraan senarai, bukan nilai tersimpan.
   int get presentCount => items.where((Item item) => item.present).length;

@@ -35,7 +35,15 @@ class LocationMapScreen extends StatelessWidget {
                     onBack: () => Navigator.of(context).maybePop(),
                   ),
                   const SizedBox(height: 20),
-                  Text(state.t('lastSeen.noneYet'), style: const TextStyle(color: BS.ink2, height: 1.5)),
+                  if (state.locationUnavailable) ...<Widget>[
+                    Text(
+                      state.t('lastSeen.unavailableT'),
+                      style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w600, color: BS.ink),
+                    ),
+                    const SizedBox(height: 6),
+                    Text(state.t('lastSeen.unavailableB'), style: const TextStyle(color: BS.ink2, height: 1.5)),
+                  ] else
+                    Text(state.t('lastSeen.noneYet'), style: const TextStyle(color: BS.ink2, height: 1.5)),
                 ],
               ),
             ),
@@ -56,6 +64,29 @@ class LocationMapScreen extends StatelessWidget {
                     onBack: () => Navigator.of(ctx).maybePop(),
                   ),
                   const SizedBox(height: 12),
+                  if (last.approximate) ...<Widget>[
+                    Container(
+                      padding: const EdgeInsets.fromLTRB(14, 10, 14, 10),
+                      decoration: BoxDecoration(
+                        color: BS.warnTint,
+                        borderRadius: BorderRadius.circular(14),
+                      ),
+                      child: Row(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: <Widget>[
+                          const Icon(Icons.warning_amber_rounded, size: 18, color: BS.kicker),
+                          const SizedBox(width: 8),
+                          Expanded(
+                            child: Text(
+                              state.t('lastSeen.approxWarn'),
+                              style: const TextStyle(fontSize: 12, color: BS.ink, height: 1.4),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(height: 12),
+                  ],
                   GlassCard(
                     padding: const EdgeInsets.fromLTRB(16, 14, 16, 14),
                     onTap: () => Navigator.of(ctx).maybePop(),
@@ -126,6 +157,8 @@ class LocationMapScreen extends StatelessWidget {
                   PillButton(
                     label: state.t('map.directions'),
                     onTap: () async {
+                      final bool ok = await state.openUrl(state.mapsUri(last));
+                      if (ok) return;
                       await Clipboard.setData(ClipboardData(text: _mapsUrl(last)));
                       if (!ctx.mounted) return;
                       ScaffoldMessenger.of(ctx).showSnackBar(

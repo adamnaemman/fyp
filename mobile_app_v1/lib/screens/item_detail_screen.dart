@@ -8,21 +8,47 @@ import '../widgets/common.dart';
 import '../widgets/confirm_remove.dart';
 import 'change_location_screen.dart';
 import 'history_screen.dart';
+import 'item_form_screen.dart';
 import 'last_seen_screen.dart';
 
 /// v5 screen "2b · Butiran tag".
-class ItemDetailScreen extends StatelessWidget {
+class ItemDetailScreen extends StatefulWidget {
   const ItemDetailScreen({super.key, required this.state, required this.itemName});
 
   final AppState state;
   final String itemName;
 
   @override
+  State<ItemDetailScreen> createState() => _ItemDetailScreenState();
+}
+
+class _ItemDetailScreenState extends State<ItemDetailScreen> {
+  late String _name;
+
+  AppState get state => widget.state;
+
+  @override
+  void initState() {
+    super.initState();
+    _name = widget.itemName;
+  }
+
+  /// Opens the edit form and follows a rename (the form pops with the new name).
+  Future<void> _edit(Item item) async {
+    final String? renamed = await Navigator.of(context).push<String>(
+      MaterialPageRoute<String>(builder: (_) => ItemFormScreen(state: state, editItem: item)),
+    );
+    if (renamed != null && renamed.isNotEmpty && mounted) {
+      setState(() => _name = renamed);
+    }
+  }
+
+  @override
   Widget build(BuildContext context) {
     return ListenableBuilder(
       listenable: state,
       builder: (BuildContext ctx, _) {
-        final Item? item = state.itemByName(itemName);
+        final Item? item = state.itemByName(_name);
         if (item == null) {
           return const BgScaffold(child: SizedBox.shrink());
         }
@@ -87,11 +113,15 @@ class ItemDetailScreen extends StatelessWidget {
                                 style: const TextStyle(fontSize: 12, color: BS.ink2),
                               ),
                             ),
-                            Text(
-                              state.t('item.registered', args: <String, String>{
-                                'date': L.dayMonthYear(registered, state.lang),
-                              }),
-                              style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w500, color: BS.kicker),
+                            const SizedBox(width: 8),
+                            Flexible(
+                              child: Text(
+                                state.t('item.registered', args: <String, String>{
+                                  'date': L.dayMonthYear(registered, state.lang),
+                                }),
+                                textAlign: TextAlign.end,
+                                style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w500, color: BS.kicker),
+                              ),
                             ),
                           ],
                         ),
@@ -190,7 +220,13 @@ class ItemDetailScreen extends StatelessWidget {
                   ),
                   const SizedBox(height: 12),
                   PillButton(
+                    label: state.t('form.edit'),
+                    onTap: () => _edit(item),
+                  ),
+                  const SizedBox(height: 10),
+                  PillButton(
                     label: state.t('item.change'),
+                    primary: false,
                     onTap: () => Navigator.of(ctx).push(
                       MaterialPageRoute<void>(builder: (_) => ChangeLocationScreen(state: state, itemName: item.name)),
                     ),

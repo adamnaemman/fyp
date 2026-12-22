@@ -9,12 +9,14 @@ import '../widgets/tour_overlay.dart';
 import 'last_seen_screen.dart';
 import 'loading_screen.dart';
 
-/// v5 screen "3 · Missing item": alert card, GPS checkpoint card, scan again.
+/// v5 screen "3 · Missing item": alert card for one missing item, the other
+/// missing items (several are handled), the GPS checkpoint card and scan
+/// again. [itemName] defaults to the first missing item.
 class MissingScreen extends StatelessWidget {
-  const MissingScreen({super.key, required this.state, required this.itemName});
+  const MissingScreen({super.key, required this.state, this.itemName});
 
   final AppState state;
-  final String itemName;
+  final String? itemName;
 
   void _scanAgain(BuildContext context) {
     if (state.isConnected) {
@@ -26,10 +28,10 @@ class MissingScreen extends StatelessWidget {
     }
   }
 
-  void _tourNext(BuildContext context) {
+  void _tourNext(BuildContext context, String name) {
     state.setTourStep(4);
     Navigator.of(context).push(
-      MaterialPageRoute<void>(builder: (_) => LastSeenScreen(state: state, itemName: itemName)),
+      MaterialPageRoute<void>(builder: (_) => LastSeenScreen(state: state, itemName: name)),
     );
   }
 
@@ -38,16 +40,31 @@ class MissingScreen extends StatelessWidget {
     return ListenableBuilder(
       listenable: state,
       builder: (BuildContext ctx, _) {
-        final Item? item = state.itemByName(itemName);
-        if (item == null) {
-          return const BgScaffold(child: SizedBox.shrink());
+        final List<Item> missing = state.missingItems;
+        final Item? primary = itemName != null ? state.itemByName(itemName!) : (missing.isEmpty ? null : missing.first);
+        if (primary == null) {
+          return BgScaffold(
+            bottom: BottomNav(state: state, active: 0),
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(24, 8, 24, 24),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: <Widget>[
+                  ScreenHeader(title: state.t('missing.title')),
+                  const SizedBox(height: 16),
+                  Text(state.t('checklist.noMissing'), style: const TextStyle(fontSize: 14, color: BS.ink2)),
+                ],
+              ),
+            ),
+          );
         }
-        final LastSeenLocation? last = state.lastSeenFor(itemName);
+        final LastSeenLocation? last = state.lastSeenFor(primary.name);
         final DateTime? sync = state.lastSync;
+        final List<Item> others = missing.where((Item i) => i.name != primary.name).toList(growable: false);
         return Stack(
           children: <Widget>[
             BgScaffold(
-              bottom: BottomNav(state: state, active: 2),
+              bottom: BottomNav(state: state, active: 0),
               child: Stack(
                 children: <Widget>[
                   ListView(
@@ -65,12 +82,12 @@ class MissingScreen extends StatelessWidget {
                         padding: const EdgeInsets.fromLTRB(22, 20, 22, 20),
                         color: const Color(0xE6FFEDE4),
                         borderColor: const Color(0xA6F27267),
-                        onTap: () => goTab(context, 2),
+                        onTap: () => goTab(context, 0),
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: <Widget>[
                             Text(
-                              item.name.toUpperCase(),
+                              primary.name.toUpperCase(),
                               style: const TextStyle(
                                 fontSize: 24,
                                 fontWeight: FontWeight.w700,
@@ -96,13 +113,60 @@ class MissingScreen extends StatelessWidget {
                           ],
                         ),
                       ),
+                      if (others.isNotEmpty) ...<Widget>[
+                        const SizedBox(height: 12),
+                        GlassCard(
+                          padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: <Widget>[
+                              Text(
+                                state.t('missing.othersT', args: <String, String>{'n': '${others.length}'}),
+                                style: const TextStyle(
+                                  fontSize: 11,
+                                  fontWeight: FontWeight.w600,
+                                  letterSpacing: 0.8,
+                                  color: BS.ink2,
+                                ),
+                              ),
+                              const SizedBox(height: 8),
+                              for (int i = 0; i < others.length; i++) ...<Widget>[
+                                if (i > 0) const Sep(),
+                                InkWell(
+                                  onTap: () => Navigator.of(ctx).pushReplacement(
+                                    MaterialPageRoute<void>(
+                                      builder: (_) => MissingScreen(state: state, itemName: others[i].name),
+                                    ),
+                                  ),
+                                  child: Padding(
+                                    padding: const EdgeInsets.symmetric(vertical: 10),
+                                    child: Row(
+                                      children: <Widget>[
+                                        const Icon(Icons.close_rounded, size: 15, color: BS.alert),
+                                        const SizedBox(width: 10),
+                                        Expanded(
+                                          child: Text(
+                                            others[i].name,
+                                            style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w500, color: BS.ink),
+                                          ),
+                                        ),
+                                        const Icon(Icons.chevron_right_rounded, size: 18, color: BS.inkMuted),
+                                      ],
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ],
+                          ),
+                        ),
+                      ],
                       const SizedBox(height: 12),
                       if (last != null)
                         GlassCard(
                           padding: const EdgeInsets.fromLTRB(20, 18, 20, 18),
                           onTap: () => Navigator.of(ctx).push(
                             MaterialPageRoute<void>(
-                              builder: (_) => LastSeenScreen(state: state, itemName: item.name),
+                              builder: (_) => LastSeenScreen(state: state, itemName: primary.name),
                             ),
                           ),
                           child: Column(
@@ -128,6 +192,24 @@ class MissingScreen extends StatelessWidget {
                               ),
                             ],
                           ),
+                        )
+                      else
+                        GlassCard(
+                          padding: const EdgeInsets.fromLTRB(20, 16, 20, 16),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: <Widget>[
+                              Text(
+                                state.t('lastSeen.unavailableT'),
+                                style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w600, color: BS.ink),
+                              ),
+                              const SizedBox(height: 4),
+                              Text(
+                                state.t('lastSeen.unavailableB'),
+                                style: const TextStyle(fontSize: 12, color: BS.ink2, height: 1.4),
+                              ),
+                            ],
+                          ),
                         ),
                       const SizedBox(height: 18),
                       PillButton(
@@ -145,7 +227,7 @@ class MissingScreen extends StatelessWidget {
               TourOverlay(
                 state: state,
                 step: 3,
-                onNext: () => _tourNext(context),
+                onNext: () => _tourNext(context, primary.name),
                 onSkip: () => state.setTourStep(null),
               ),
           ],
