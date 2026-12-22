@@ -1,6 +1,6 @@
 # PROGRESS — BagSense app rework (Part B phases)
 
-Started: 22 Dec 2026 · Base version: 1.2.0+8 · Spec: user's Part B brief (no AGENTS.md in repo; see AUDIT.md)
+Started: 22 Dec 2026 · Base version: 1.2.0+8 → released as 1.3.0+9 · Spec: user's Part B brief (no AGENTS.md in repo; see AUDIT.md)
 
 | Phase | Scope | Status |
 |---|---|---|
@@ -11,10 +11,12 @@ Started: 22 Dec 2026 · Base version: 1.2.0+8 · Spec: user's Part B brief (no A
 | 3 | Item management + AI registration | done (22 Dec) |
 | 4 | Alerts, location, settings | done (22 Dec) |
 | 5 | BagSense Assistant (chatbot) — needs proxy v3 deployed | done (22 Dec) |
-| 6 | Quality + release | quality done (22 Dec); version bump + GitHub release WAITING for the user's phone-test confirmation |
+| 6 | Quality + release | done (22 Dec) — released 1.3.0+9, tag `app-v1.3.0` |
 
-Version is still 1.2.0+8. The brief says: do not bump the version or release until the phone
-test is confirmed. `releases/bagsense-1.2.0-partB-test.apk` is the test build for the checklist below.
+Version 1.3.0+9. `releases/bagsense-1.3.0-partB.apk` (53,637,806 B, sha256 0ad2c8aa…cefc) is the
+release asset; the phone checklist below still applies to this build. The earlier test build was
+`bagsense-1.2.0-partB-test.apk` (1.2.0+8) and was removed after 1.3.0 was published (the user
+asked for the new APK on the release page).
 
 ## Log
 
@@ -62,7 +64,8 @@ test is confirmed. `releases/bagsense-1.2.0-partB-test.apk` is the test build fo
   5 rows (checklist, item detail, location saved, last seen, find) now wrap instead of
   overflowing. Low-contrast `inkMuted` text switched to `ink2` (battery line, Settings chips,
   input hint). Mixed-language scan: only l10n strings + the `›` glyph remain in widgets.
-  `flutter analyze` clean; `flutter test` 93 passing. Test APK built for the phone checklist.
+  `flutter analyze` clean; `flutter test` 93 passing. Version 1.3.0+9 built and released as
+  `app-v1.3.0` (asset `bagsense-1.3.0-partB.apk`).
 
 ## Decisions taken by the user for Phase 0.5 (override the earlier plan v2)
 
@@ -122,5 +125,5 @@ test is confirmed. `releases/bagsense-1.2.0-partB-test.apk` is the test build fo
 
 - Proxy v3 must be deployed (replace Code.gs, new deployment version) for natural-language
   phrasing; without it the Assistant still answers from phone data and says it is offline.
-- After the user confirms the phone test: bump pubspec to 1.3.0+9 and `kAppVersion` to '1.3.0',
-  build the release APK, commit/push, tag and publish the GitHub release (English notes).
+- After the user confirms the phone test, nothing else is required for Part B; any phone-test
+  fix would go into a follow-up version (1.3.1+10).

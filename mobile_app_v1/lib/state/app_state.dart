@@ -20,7 +20,7 @@ import '../services/permission_service.dart';
 export '../models/bagsense_models.dart';
 
 /// App version shown on the Settings screen (kept in sync with pubspec.yaml).
-const String kAppVersion = '1.2.0';
+const String kAppVersion = '1.3.0';
 
 /// Single state layer for the UI: language, onboarding, permissions, BLE
 /// connection and GPS checkpoints. All item / list / round / log / last-seen
