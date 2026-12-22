@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../l10n.dart';
 import '../state/app_state.dart';
 import '../theme.dart';
 import 'list_detail_screen.dart';
@@ -19,10 +20,10 @@ class ListsTab extends StatelessWidget {
         content: TextField(
           controller: ctl,
           autofocus: true,
-          decoration: const InputDecoration(hintText: 'cth. Balik kampung'),
+          decoration: InputDecoration(hintText: state.t('form.nameHint')),
           onSubmitted: (String v) => Navigator.pop(ctx, v),
         ),
-        actions: [
+        actions: <Widget>[
           TextButton(
             onPressed: () => Navigator.pop(ctx),
             child: Text(state.t('cancel'), style: const TextStyle(color: BS.ink2, fontWeight: FontWeight.w600)),
@@ -34,77 +35,115 @@ class ListsTab extends StatelessWidget {
         ],
       ),
     );
-    if (name != null && name.trim().isNotEmpty) {
-      state.addList(name);
+    if (name != null && name.trim().isNotEmpty && context.mounted) {
+      final PackingList l = state.addList(name);
+      Navigator.of(context).push(
+        MaterialPageRoute<void>(builder: (_) => ListDetailScreen(state: state, listId: l.id)),
+      );
     }
     ctl.dispose();
   }
 
+  String _footer(PackingList l) {
+    final DateTime? used = l.lastUsed;
+    if (!l.active) {
+      if (used == null) return state.t('lists.inactive');
+      return state.t('lists.muted', args: <String, String>{'date': L.dayMonth(used, state.lang)});
+    }
+    if (used == null) return '';
+    final DateTime now = state.now;
+    final bool today = used.year == now.year && used.month == now.month && used.day == now.day;
+    if (today) {
+      return state.t('lists.lastUsed', args: <String, String>{
+        'time': '${L.clock(used)} ${L.dayWord(used, state.lang, now: now)}',
+      });
+    }
+    return state.t('lists.updated', args: <String, String>{'date': L.dayMonth(used, state.lang)});
+  }
+
   @override
   Widget build(BuildContext context) {
-    return ListView(
-      padding: const EdgeInsets.fromLTRB(20, 12, 20, 120),
-      children: [
-        ScreenHeader(title: state.t('lists.title'), subtitle: state.t('lists.kicker')),
-        const SizedBox(height: 14),
-        for (final PackingList l in state.lists)
-          GlassCard(
-            margin: const EdgeInsets.only(bottom: 10),
-            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 13),
-            onTap: () {
-              Navigator.push(
-                context,
-                MaterialPageRoute<void>(builder: (_) => ListDetailScreen(state: state, listId: l.id)),
-              );
-            },
-            child: Row(
-              children: [
-                RoundIcon(
-                  icon: Icons.checklist_rounded,
-                  bg: l.active ? const Color(0xFFFBE3D5) : BS.chip,
-                  fg: l.active ? BS.accent : BS.ink2,
-                  size: 40,
+    final int active = state.lists.where((PackingList l) => l.active).length;
+    final int totalItems = state.lists.fold<int>(0, (int a, PackingList l) => a + l.items.length);
+    return Stack(
+      children: <Widget>[
+        ListView(
+          padding: const EdgeInsets.fromLTRB(24, 8, 24, 24),
+          children: <Widget>[
+            ScreenHeader(
+              title: state.t('lists.title'),
+              subtitle: state.t('lists.sub', args: <String, String>{'a': '$active', 'b': '$totalItems'}),
+              titleSize: 34,
+            ),
+            const SizedBox(height: 12),
+            for (final PackingList l in state.lists) ...<Widget>[
+              GlassCard(
+                padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
+                onTap: () => Navigator.of(context).push(
+                  MaterialPageRoute<void>(builder: (_) => ListDetailScreen(state: state, listId: l.id)),
                 ),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Row(
-                        children: [
-                          Flexible(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: <Widget>[
+                    Row(
+                      children: <Widget>[
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: <Widget>[
+                              Text(
+                                state.listShortTitle(l),
+                                style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w600, color: BS.ink),
+                              ),
+                              const SizedBox(height: 1),
+                              Text(
+                                state.t('lists.itemsN', args: <String, String>{'n': '${l.items.length}'}),
+                                style: const TextStyle(fontSize: 11, color: BS.ink2),
+                              ),
+                            ],
+                          ),
+                        ),
+                        l.active
+                            ? PillTag.ok(state.t('lists.active'))
+                            : PillTag.grey(state.t('lists.inactive')),
+                      ],
+                    ),
+                    const SizedBox(height: 8),
+                    Wrap(
+                      spacing: 6,
+                      runSpacing: 6,
+                      children: <Widget>[
+                        for (final MapEntry<String, int> e in state.listCategoryCounts(l).entries)
+                          Container(
+                            padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 7),
+                            decoration: BoxDecoration(
+                              color: BS.cardSoft,
+                              borderRadius: BorderRadius.circular(16),
+                              border: Border.all(color: BS.chipBorder, width: 1),
+                            ),
                             child: Text(
-                              state.listTitle(l),
-                              style: const TextStyle(
-                                  fontSize: 15, fontWeight: FontWeight.w600, color: BS.ink),
+                              '${L.categoryLabel(e.key, state.lang)} ${e.value}',
+                              style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: BS.ink2),
                             ),
                           ),
-                          if (l.active) ...[
-                            const SizedBox(width: 8),
-                            PillTag(state.t('lists.active')),
-                          ],
-                        ],
-                      ),
-                      const SizedBox(height: 2),
-                      Text(
-                        '${state.t('lists.itemsN', args: <String, String>{'n': '${l.items.length}'})}'
-                        '${l.lastUsed != null ? ' · ${state.timeLabel(l.lastUsed!)}' : ''}',
-                        style: const TextStyle(fontSize: 11.5, color: BS.ink2),
-                      ),
-                    ],
-                  ),
+                      ],
+                    ),
+                    const SizedBox(height: 8),
+                    Text(_footer(l), style: const TextStyle(fontSize: 11, color: BS.ink2)),
+                  ],
                 ),
-                const Icon(Icons.chevron_right_rounded, color: BS.ink2),
-              ],
+              ),
+              const SizedBox(height: 12),
+            ],
+            const SizedBox(height: 2),
+            PillButton(
+              label: state.t('lists.new'),
+              height: 48,
+              onTap: () => _newList(context),
             ),
-          ),
-        const SizedBox(height: 6),
-        PillButton(
-          label: state.t('lists.new'),
-          primary: false,
-          height: 46,
-          onTap: () => _newList(context),
+          ],
         ),
+        const Sparkles(),
       ],
     );
   }

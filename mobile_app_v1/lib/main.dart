@@ -1,8 +1,12 @@
-import 'dart:async';
 
 import 'package:flutter/material.dart';
 
+import 'l10n.dart';
+import 'screens/bluetooth_off_screen.dart';
 import 'screens/home_shell.dart';
+import 'screens/permissions_screen.dart';
+import 'screens/splash_screen.dart';
+import 'screens/system_permission_screen.dart';
 import 'screens/welcome_screen.dart';
 import 'state/app_state.dart';
 import 'theme.dart';
@@ -22,81 +26,76 @@ class BagSenseApp extends StatelessWidget {
       title: 'BagSense',
       debugShowCheckedModeBanner: false,
       theme: buildTheme(),
-      home: SplashGate(state: state),
+      home: RootGate(state: state),
     );
   }
 }
 
-/// Brand splash for ~1.5 s, then Welcome (first run) or the home shell.
-class SplashGate extends StatefulWidget {
-  const SplashGate({super.key, required this.state});
+/// First run: splash -> permissions (0a) -> welcome (0b) -> system permission
+/// (0c) -> home shell. Later launches go straight to the shell.
+class RootGate extends StatelessWidget {
+  const RootGate({super.key, required this.state});
 
   final AppState state;
 
   @override
-  State<SplashGate> createState() => _SplashGateState();
-}
-
-class _SplashGateState extends State<SplashGate> {
-  bool _ready = false;
-  bool _started = false;
-  Timer? _timer;
-
-  @override
-  void initState() {
-    super.initState();
-    _timer = Timer(const Duration(milliseconds: 1500), () {
-      if (mounted) setState(() => _ready = true);
-    });
-  }
-
-  @override
-  void dispose() {
-    _timer?.cancel();
-    super.dispose();
-  }
-
-  @override
   Widget build(BuildContext context) {
     return ListenableBuilder(
-      listenable: widget.state,
+      listenable: state,
       builder: (BuildContext context, _) {
-        if (!_ready) {
-          return BgScaffold(
-            child: Center(
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  const Wordmark(fontSize: 46),
-                  const SizedBox(height: 8),
-                  Text(
-                    widget.state.t('tagline'),
-                    textAlign: TextAlign.center,
-                    style: const TextStyle(fontSize: 13, color: BS.ink2),
-                  ),
-                ],
-              ),
-            ),
-          );
+        if (!state.onboarded) {
+          return OnboardingFlow(state: state);
         }
-        final bool showWelcome = !widget.state.tourSeen && !_started;
-        if (showWelcome) {
-          return WelcomeScreen(
-            state: widget.state,
-            onDone: (bool startTour) {
-              if (startTour) {
-                setState(() => _started = true);
-              } else {
-                widget.state.setTourSeen(true);
-              }
-            },
-          );
-        }
-        return HomeShell(
-          state: widget.state,
-          showTour: _started && !widget.state.tourSeen,
-        );
+        return HomeShell(state: state);
       },
     );
   }
 }
+
+class OnboardingFlow extends StatefulWidget {
+  const OnboardingFlow({super.key, required this.state});
+
+  final AppState state;
+
+  @override
+  State<OnboardingFlow> createState() => _OnboardingFlowState();
+}
+
+class _OnboardingFlowState extends State<OnboardingFlow> {
+  int _step = 0; // 0 splash, 1 izin akses, 2 selamat datang, 3 izin sistem
+
+  void _go(int step) => setState(() => _step = step);
+
+  @override
+  Widget build(BuildContext context) {
+    final AppState s = widget.state;
+    switch (_step) {
+      case 0:
+        return SplashScreen(onDone: () => _go(1));
+      case 1:
+        return PermissionsScreen(state: s, onNext: () => _go(2));
+      case 2:
+        return WelcomeScreen(
+          state: s,
+          onStart: () => _go(3),
+          onSkip: () => s.completeOnboarding(),
+        );
+      default:
+        return SystemPermissionScreen(
+          state: s,
+          onBack: () => _go(2),
+          onDone: () {
+            s.completeOnboarding();
+          },
+        );
+    }
+  }
+}
+
+/// Reusable route helper for the Bluetooth-off screen (0d).
+Route<void> bluetoothOffRoute(AppState state) {
+  return MaterialPageRoute<void>(builder: (_) => BluetoothOffScreen(state: state));
+}
+
+/// Locale helper used across screens.
+String langOf(AppState s) => s.lang == L.en ? L.en : L.bm;

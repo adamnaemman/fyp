@@ -6,8 +6,8 @@ import 'ble_service.dart';
 
 /// Impl lalai — app mesti boleh dijalankan tanpa hardware (APP_SPEC.md).
 ///
-/// Seed follows the v5 design: six items in three pockets, five present and
-/// `Charger` missing from pocket C.
+/// Seed follows the v5 FigCraft design: six items in three pockets, four
+/// present and `Wallet` + `Notebook` missing (Charger present in pocket C).
 class MockBleService implements BleService {
   MockBleService({DateTime Function()? clock}) : _clock = clock ?? DateTime.now;
 
@@ -33,8 +33,8 @@ class MockBleService implements BleService {
     'Charger',
   ];
 
-  /// Satu-satunya item yang sengaja tiada dalam beg.
-  static const String _missingName = 'Charger';
+  /// Item yang sengaja tiada dalam beg (FigCraft v5 checklist: 4 of 6 present).
+  static const Set<String> _missingNames = <String>{'Wallet', 'Notebook'};
 
   static const Duration _scanDelay = Duration(milliseconds: 900);
   static const Duration _connectDelay = Duration(milliseconds: 600);
@@ -136,13 +136,13 @@ class MockBleService implements BleService {
   List<Item> _buildItems() {
     final DateTime now = _clock();
     final DateTime readAt = DateTime(now.year, now.month, now.day, 8, 12);
-    const Map<String, int> rssi = <String, int>{
+    const Map<String, int?> rssi = <String, int?>{
       'Wallet': -41,
-      'Keys': -52,
-      'Phone': -58,
-      'Water bottle': -63,
-      'Notebook': -66,
-      'Charger': -41,
+      'Keys': -58,
+      'Phone': -62,
+      'Water bottle': -66,
+      'Notebook': null,
+      'Charger': -72,
     };
     const Map<String, String> cats = <String, String>{
       'Wallet': 'Lain-lain',
@@ -161,7 +161,7 @@ class MockBleService implements BleService {
           name: name,
           epc: 'E2806A96 0000 8027 FFFF ${(i + 4).toString().padLeft(4, '0')}',
           pocket: seedPockets[name] ?? 'A',
-          present: name != _missingName,
+          present: !_missingNames.contains(name),
           category: cats[name] ?? 'Lain-lain',
           lastSeen: readAt,
           lastRssi: rssi[name],

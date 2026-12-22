@@ -1,175 +1,186 @@
 import 'package:flutter/material.dart';
 
+import '../l10n.dart';
 import '../models/item.dart';
 import '../state/app_state.dart';
 import '../theme.dart';
-import 'add_item_sheet.dart';
+import '../widgets/common.dart';
+import '../widgets/confirm_remove.dart';
+import '../widgets/nav_bar.dart';
+import '../widgets/tour_overlay.dart';
+import 'ai_review_screen.dart';
 import 'item_detail_screen.dart';
 import 'missing_screen.dart';
-import '../widgets/confirm_remove.dart';
 
-/// Pushed screen after a scan (v5 screen "2 · Checklist").
+/// v5 screen "2 · Checklist" ("Beg harian"): scan result grouped in one card,
+/// green dot = present, red ✕ = missing. Reached after a scan (screen 6).
 class ChecklistScreen extends StatelessWidget {
   const ChecklistScreen({super.key, required this.state});
 
   final AppState state;
 
+  void _open(BuildContext context, Item item) {
+    if (item.present) {
+      Navigator.of(context).push(
+        MaterialPageRoute<void>(builder: (_) => ItemDetailScreen(state: state, itemName: item.name)),
+      );
+    } else {
+      Navigator.of(context).push(
+        MaterialPageRoute<void>(builder: (_) => MissingScreen(state: state, itemName: item.name)),
+      );
+    }
+  }
+
+  Future<void> _tourNext(BuildContext context) async {
+    final String name = state.missingItems.isNotEmpty ? state.missingItems.first.name : state.items.first.name;
+    state.setTourStep(3);
+    await Navigator.of(context).push(
+      MaterialPageRoute<void>(builder: (_) => MissingScreen(state: state, itemName: name)),
+    );
+  }
+
   @override
-  Widget build(BuildContext ctx) {
+  Widget build(BuildContext context) {
     return ListenableBuilder(
       listenable: state,
       builder: (BuildContext context, _) {
         final List<Item> items = state.items;
-        return BgScaffold(
-          child: Column(
-            children: [
-              Padding(
-                padding: const EdgeInsets.fromLTRB(20, 12, 20, 8),
-                child: ScreenHeader(
-                  title: state.t('checklist.title'),
-                  subtitle: state.t('checklist.subtitle', args: <String, String>{'n': '${items.length}'}),
-                  onBack: () => Navigator.pop(context),
-                ),
-              ),
-              Expanded(
-                child: ListView(
-                  padding: const EdgeInsets.fromLTRB(20, 4, 20, 24),
-                  children: [
-                    GlassCard(
-                      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-                      child: Row(
-                        children: [
-                          Expanded(
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Kicker(state.t('connect.statusTitle')),
-                                const SizedBox(height: 4),
-                                Text(
-                                  state.t('connect.presentOf', args: <String, String>{
-                                    'a': '${state.presentCount}',
-                                    'b': '${state.totalCount}',
-                                  }),
-                                  style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w600, color: BS.ink),
+        final DateTime? sync = state.lastSync;
+        final String sub = state.t('checklist.scanSub', args: <String, String>{
+          'time': sync == null ? L.clock(state.now) : L.clock(sync),
+          'n': '${items.length}',
+        });
+        return Stack(
+          children: <Widget>[
+            BgScaffold(
+              bottom: BottomNav(state: state, active: 1),
+              child: LayoutBuilder(
+                builder: (BuildContext context, BoxConstraints c) {
+                  return ListView(
+                    padding: const EdgeInsets.fromLTRB(24, 8, 24, 24),
+                    children: <Widget>[
+                      ScreenHeader(title: state.t('checklist.bagTitle'), subtitle: sub, titleSize: 27, subtitleSize: 14),
+                      const SizedBox(height: 12),
+                      GlassCard(
+                        padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 16),
+                        child: Row(
+                          children: <Widget>[
+                            Expanded(
+                              child: Text(
+                                state.t('checklist.status'),
+                                style: const TextStyle(
+                                  fontSize: 13,
+                                  fontWeight: FontWeight.w500,
+                                  letterSpacing: 0.4,
+                                  color: BS.ink2,
                                 ),
-                              ],
+                              ),
                             ),
-                          ),
-                          if (state.missingItems.isNotEmpty)
-                            PillTag(
-                              state.t('connect.missingN', args: <String, String>{'n': '${state.missingItems.length}'}),
-                              bg: const Color(0xFFF9D7CB),
-                              fg: BS.alert,
-                            )
-                          else
-                            PillTag(state.t('find.noMissing')),
-                        ],
-                      ),
-                    ),
-                    const SizedBox(height: 12),
-                    Padding(
-                      padding: const EdgeInsets.only(bottom: 2),
-                      child: Text(
-                        state.t('checklist.removeHint'),
-                        textAlign: TextAlign.center,
-                        style: const TextStyle(fontSize: 11.5, color: BS.ink2),
-                      ),
-                    ),
-                    const SizedBox(height: 8),
-                    for (final Item item in items)
-                      Dismissible(
-                        key: ValueKey<String>('item-${item.id}'),
-                        direction: DismissDirection.endToStart,
-                        confirmDismiss: (_) => confirmRemoveItem(context, state, item.name),
-                        onDismissed: (_) => state.removeItem(item.name),
-                        background: Container(
-                          margin: const EdgeInsets.only(bottom: 8),
-                          padding: const EdgeInsets.symmetric(horizontal: 18),
-                          alignment: Alignment.centerRight,
-                          decoration: BoxDecoration(
-                            color: const Color(0xFFF9D7CB),
-                            borderRadius: BorderRadius.circular(20),
-                          ),
-                          child: Row(
-                            mainAxisAlignment: MainAxisAlignment.end,
-                            children: [
-                              Text(state.t('remove.confirm'),
-                                  style: const TextStyle(
-                                      fontSize: 12, fontWeight: FontWeight.w700, color: BS.alert)),
-                              const SizedBox(width: 6),
-                              const Icon(Icons.delete_outline_rounded, color: BS.alert, size: 22),
-                            ],
-                          ),
+                            const SizedBox(width: 8),
+                            Text(
+                              state.t('checklist.presentOf', args: <String, String>{
+                                'a': '${state.presentCount}',
+                                'b': '${state.totalCount}',
+                              }),
+                              style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700, color: BS.ink),
+                            ),
+                          ],
                         ),
-                        child: _ItemRow(state: state, item: item),
                       ),
-                    const SizedBox(height: 12),
-                    PillButton(
-                      label: state.t('checklist.add'),
-                      onTap: () => AddItemSheet.show(context, state, listId: 'daily'),
-                    ),
-                  ],
-                ),
+                      const SizedBox(height: 12),
+                      GlassCard(
+                        padding: const EdgeInsets.symmetric(vertical: 2, horizontal: 4),
+                        child: Column(
+                          children: <Widget>[
+                            for (int i = 0; i < items.length; i++) ...<Widget>[
+                              if (i > 0) const Sep(margin: EdgeInsets.symmetric(horizontal: 18)),
+                              _ChecklistRow(
+                                item: items[i],
+                                missingLabel: state.t('checklist.missing'),
+                                onTap: () => _open(context, items[i]),
+                                onLongPress: () async {
+                                  final bool ok = await confirmRemoveItem(context, state, items[i].name);
+                                  if (ok) state.removeItem(items[i].name);
+                                },
+                              ),
+                            ],
+                          ],
+                        ),
+                      ),
+                      const SizedBox(height: 18),
+                      PillButton(
+                        label: state.t('checklist.add'),
+                        primary: false,
+                        height: 48,
+                        fontSize: 15,
+                        onTap: () {
+                          Navigator.of(context).push(
+                            MaterialPageRoute<void>(builder: (_) => AiReviewScreen(state: state)),
+                          );
+                        },
+                      ),
+                    ],
+                  );
+                },
               ),
-            ],
-          ),
+            ),
+            if (state.tourStep == 2)
+              TourOverlay(
+                state: state,
+                step: 2,
+                onNext: () => _tourNext(context),
+                onSkip: () => state.setTourStep(null),
+              ),
+          ],
         );
       },
     );
   }
 }
 
-class _ItemRow extends StatelessWidget {
-  const _ItemRow({required this.state, required this.item});
+class _ChecklistRow extends StatelessWidget {
+  const _ChecklistRow({
+    required this.item,
+    required this.missingLabel,
+    required this.onTap,
+    this.onLongPress,
+  });
 
-  final AppState state;
   final Item item;
+  final String missingLabel;
+  final VoidCallback onTap;
+  final VoidCallback? onLongPress;
 
   @override
   Widget build(BuildContext context) {
     final bool ok = item.present;
-    return GlassCard(
-      margin: const EdgeInsets.only(bottom: 8),
-      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-      radius: 20,
-      onTap: () {
-        if (ok) {
-          Navigator.push(
-            context,
-            MaterialPageRoute<void>(builder: (_) => ItemDetailScreen(state: state, itemName: item.name)),
-          );
-        } else {
-          Navigator.push(
-            context,
-            MaterialPageRoute<void>(builder: (_) => MissingScreen(state: state, itemName: item.name)),
-          );
-        }
-      },
-      child: Row(
-        children: [
-          RoundIcon(
-            icon: ok ? Icons.check_rounded : Icons.close_rounded,
-            bg: ok ? BS.greenTint : const Color(0xFFF9D7CB),
-            fg: ok ? BS.olive : BS.alert,
-          ),
-          const SizedBox(width: 12),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(item.name, style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w600, color: BS.ink)),
-                const SizedBox(height: 1),
-                Text(
-                  ok ? state.t('pocket.${item.pocket}.place') : state.t('checklist.notDetected'),
-                  style: const TextStyle(fontSize: 11.5, color: BS.ink2),
-                ),
-              ],
+    return InkWell(
+      onTap: onTap,
+      onLongPress: onLongPress,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 14),
+        child: Row(
+          children: <Widget>[
+            SizedBox(
+              width: 16,
+              child: ok
+                  ? const Center(child: Dot(color: BS.olive, size: 10))
+                  : const Icon(Icons.close_rounded, size: 16, color: BS.alert),
             ),
-          ),
-          if (!ok) PillTag(state.t('checklist.missingTag'), bg: const Color(0xFFF9D7CB), fg: BS.alert),
-          const SizedBox(width: 4),
-          const Icon(Icons.chevron_right_rounded, color: BS.ink2, size: 20),
-        ],
+            const SizedBox(width: 12),
+            Expanded(
+              child: Text(
+                item.name,
+                style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w500, color: BS.ink),
+              ),
+            ),
+            if (!ok)
+              Text(
+                missingLabel,
+                style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: BS.alert),
+              ),
+          ],
+        ),
       ),
     );
   }

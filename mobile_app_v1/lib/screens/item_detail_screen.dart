@@ -4,8 +4,11 @@ import '../l10n.dart';
 import '../models/item.dart';
 import '../state/app_state.dart';
 import '../theme.dart';
-import '../widgets/confirm_remove.dart';
 import '../widgets/common.dart';
+import '../widgets/confirm_remove.dart';
+import 'change_location_screen.dart';
+import 'history_screen.dart';
+import 'last_seen_screen.dart';
 
 /// v5 screen "2b · Butiran tag".
 class ItemDetailScreen extends StatelessWidget {
@@ -23,97 +26,214 @@ class ItemDetailScreen extends StatelessWidget {
         if (item == null) {
           return const BgScaffold(child: SizedBox.shrink());
         }
+        final List<PocketMove> history = state.pocketHistoryFor(item.name);
+        final DateTime? latest = history.isNotEmpty ? history.first.time : item.lastSeen;
+        final LastSeenLocation? last = state.lastSeenFor(item.name);
+        final DateTime registered = item.registeredAt ?? DateTime(2026, 12, 2);
         return BgScaffold(
-          child: Column(
-            children: [
-              Padding(
-                padding: const EdgeInsets.fromLTRB(20, 12, 20, 8),
-                child: ScreenHeader(
-                  title: item.name,
-                  subtitle: state.t('missing.kicker'),
-                  onBack: () => Navigator.pop(context),
-                ),
-              ),
-              Expanded(
-                child: ListView(
-                  padding: const EdgeInsets.fromLTRB(20, 4, 20, 24),
-                  children: [
-                    GlassCard(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Kicker(state.t('item.details')),
-                          const SizedBox(height: 10),
-                          Row(
-                            children: [
-                              RoundIcon(
-                                icon: item.present ? Icons.check_rounded : Icons.close_rounded,
-                                bg: item.present ? BS.greenTint : const Color(0xFFF9D7CB),
-                                fg: item.present ? BS.olive : BS.alert,
-                                size: 44,
+          child: Stack(
+            children: <Widget>[
+              ListView(
+                padding: const EdgeInsets.fromLTRB(24, 8, 24, 24),
+                children: <Widget>[
+                  ScreenHeader(
+                    title: state.t('item.title'),
+                    subtitle: state.t('item.sub', args: <String, String>{
+                      'name': item.name,
+                      'short': L.epcShort(item.epc),
+                    }),
+                    onBack: () => Navigator.of(ctx).maybePop(),
+                  ),
+                  const SizedBox(height: 12),
+                  GlassCard(
+                    padding: const EdgeInsets.fromLTRB(18, 16, 18, 16),
+                    onTap: () => Navigator.of(ctx).push(
+                      MaterialPageRoute<void>(builder: (_) => ChangeLocationScreen(state: state, itemName: item.name)),
+                    ),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: <Widget>[
+                        Row(
+                          children: <Widget>[
+                            Expanded(
+                              child: Text(
+                                item.name,
+                                style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w600, color: BS.ink),
                               ),
-                              const SizedBox(width: 12),
-                              Expanded(
-                                child: Column(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  children: [
-                                    Text(item.name,
-                                        style: const TextStyle(
-                                            fontSize: 18, fontWeight: FontWeight.w600, color: BS.ink)),
-                                    const SizedBox(height: 2),
-                                    PillTag(
-                                      L.categoryLabel(item.category, state.lang),
-                                      bg: BS.chip,
-                                      fg: BS.ink2,
-                                    ),
-                                  ],
+                            ),
+                            item.present
+                                ? PillTag.ok(state.t('checklist.present'))
+                                : PillTag.alert(state.t('checklist.missing')),
+                          ],
+                        ),
+                        const SizedBox(height: 6),
+                        Text(
+                          item.epc,
+                          style: const TextStyle(
+                            fontSize: 12,
+                            fontWeight: FontWeight.w500,
+                            letterSpacing: 1.0,
+                            color: BS.kicker,
+                          ),
+                        ),
+                        const SizedBox(height: 10),
+                        const Sep(),
+                        const SizedBox(height: 8),
+                        Row(
+                          children: <Widget>[
+                            Expanded(
+                              child: Text(
+                                state.t('item.kind'),
+                                style: const TextStyle(fontSize: 12, color: BS.ink2),
+                              ),
+                            ),
+                            Text(
+                              state.t('item.registered', args: <String, String>{
+                                'date': L.dayMonthYear(registered, state.lang),
+                              }),
+                              style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w500, color: BS.kicker),
+                            ),
+                          ],
+                        ),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(height: 12),
+                  GlassCard(
+                    padding: const EdgeInsets.fromLTRB(18, 16, 18, 16),
+                    onTap: () {
+                      if (last == null) return;
+                      Navigator.of(ctx).push(
+                        MaterialPageRoute<void>(builder: (_) => LastSeenScreen(state: state, itemName: item.name)),
+                      );
+                    },
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: <Widget>[
+                        Kicker(state.t('item.locInBag')),
+                        const SizedBox(height: 8),
+                        Row(
+                          children: <Widget>[
+                            GlyphBadge(item.pocket, size: 40, bg: BS.coralSoft, fg: BS.textOnPrimary, fontSize: 16.8),
+                            const SizedBox(width: 12),
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: <Widget>[
+                                  Text(
+                                    state.t('pocket.${item.pocket}.place'),
+                                    style: const TextStyle(fontSize: 19, fontWeight: FontWeight.w600, color: BS.ink),
+                                  ),
+                                  const SizedBox(height: 1),
+                                  Text(
+                                    _savedLine(latest),
+                                    style: const TextStyle(fontSize: 12, color: BS.kicker),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 8),
+                        Text(
+                          state.t('item.locNote'),
+                          style: const TextStyle(fontSize: 11, color: BS.ink2, height: 1.5),
+                        ),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(height: 12),
+                  GlassCard(
+                    padding: const EdgeInsets.fromLTRB(18, 14, 18, 14),
+                    onTap: () => Navigator.of(ctx).push(
+                      MaterialPageRoute<void>(builder: (_) => HistoryScreen(state: state)),
+                    ),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: <Widget>[
+                        Kicker(state.t('item.historyN', args: <String, String>{'n': '${history.length}'})),
+                        const SizedBox(height: 6),
+                        for (int i = 0; i < history.length; i++)
+                          Padding(
+                            padding: const EdgeInsets.symmetric(vertical: 3),
+                            child: Row(
+                              children: <Widget>[
+                                Dot(
+                                  color: BS.ring,
+                                  size: 9,
+                                  outline: i > 0,
                                 ),
-                              ),
-                            ],
+                                const SizedBox(width: 10),
+                                Expanded(
+                                  child: Text(
+                                    state.t('pocket.${history[i].pocket}.place'),
+                                    style: TextStyle(
+                                      fontSize: 14,
+                                      fontWeight: i == 0 ? FontWeight.w600 : FontWeight.w500,
+                                      color: BS.ink,
+                                    ),
+                                  ),
+                                ),
+                                Text(
+                                  _historyTime(history[i].time),
+                                  style: TextStyle(
+                                    fontSize: 11,
+                                    fontWeight: FontWeight.w500,
+                                    color: i == 0 ? BS.accent : BS.kicker,
+                                  ),
+                                ),
+                              ],
+                            ),
                           ),
-                          const SizedBox(height: 12),
-                          InfoRow(label: state.t('item.epc'), value: item.epc),
-                          InfoRow(
-                            label: state.t('item.pocket'),
-                            value: state.t('pocket.${item.pocket}.place'),
-                          ),
-                          InfoRow(
-                            label: state.t('item.lastRead'),
-                            value: item.lastSeen == null
-                                ? state.t('item.neverRead')
-                                : state.timeLabel(item.lastSeen!),
-                          ),
-                          if (item.lastRssi != null)
-                            InfoRow(label: 'RSSI', value: '${item.lastRssi} dBm'),
-                        ],
+                      ],
+                    ),
+                  ),
+                  const SizedBox(height: 12),
+                  PillButton(
+                    label: state.t('item.change'),
+                    onTap: () => Navigator.of(ctx).push(
+                      MaterialPageRoute<void>(builder: (_) => ChangeLocationScreen(state: state, itemName: item.name)),
+                    ),
+                  ),
+                  const SizedBox(height: 10),
+                  Center(
+                    child: TextButton(
+                      onPressed: () async {
+                        final bool ok = await confirmRemoveItem(ctx, state, item.name);
+                        if (!ok || !ctx.mounted) return;
+                        state.removeItem(item.name);
+                        Navigator.of(ctx).maybePop();
+                      },
+                      child: Text(
+                        state.t('item.remove'),
+                        style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: BS.ink2, letterSpacing: 0.6),
                       ),
                     ),
-                    const SizedBox(height: 14),
-                    PillButton(
-                      label: state.t('item.changeLocation'),
-                      primary: false,
-                      icon: Icons.edit_location_alt_rounded,
-                      onTap: () => showPocketPicker(context, state, item.name),
-                    ),
-                    const SizedBox(height: 10),
-                    PillButton(
-                      label: state.t('item.remove'),
-                      primary: false,
-                      icon: Icons.delete_outline_rounded,
-                      onTap: () async {
-                        final bool ok = await confirmRemoveItem(context, state, item.name);
-                        if (!ok || !context.mounted) return;
-                        state.removeItem(item.name);
-                        Navigator.of(context).pop();
-                      },
-                    ),
-                  ],
-                ),
+                  ),
+                ],
               ),
+              const Sparkles(),
             ],
           ),
         );
       },
     );
+  }
+
+  String _savedLine(DateTime? t) {
+    if (t == null) return '';
+    final DateTime now = state.now;
+    final bool today = t.year == now.year && t.month == now.month && t.day == now.day;
+    if (today) {
+      return state.t('item.savedToday', args: <String, String>{'time': L.clock(t)});
+    }
+    return state.t('item.savedOn', args: <String, String>{'date': L.dayMonth(t, state.lang)});
+  }
+
+  String _historyTime(DateTime t) {
+    final DateTime now = state.now;
+    final bool today = t.year == now.year && t.month == now.month && t.day == now.day;
+    if (today) return state.t('item.historyToday', args: <String, String>{'time': L.clock(t)});
+    return '${L.dayMonth(t, state.lang)} · ${L.clock(t)}';
   }
 }

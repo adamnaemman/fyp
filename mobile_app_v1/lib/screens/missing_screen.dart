@@ -1,24 +1,36 @@
 import 'package:flutter/material.dart';
 
+import '../l10n.dart';
 import '../models/item.dart';
 import '../state/app_state.dart';
 import '../theme.dart';
+import '../widgets/nav_bar.dart';
+import '../widgets/tour_overlay.dart';
 import 'last_seen_screen.dart';
+import 'loading_screen.dart';
 
-/// v5 screen "3 · Missing item": alert, last tag read and shortcut to GPS.
+/// v5 screen "3 · Missing item": alert card, GPS checkpoint card, scan again.
 class MissingScreen extends StatelessWidget {
   const MissingScreen({super.key, required this.state, required this.itemName});
 
   final AppState state;
   final String itemName;
 
-  Future<void> _scanAgain(BuildContext context) async {
-    final NavigatorState nav = Navigator.of(context);
-    await state.requestScan();
-    final Item? it = state.itemByName(itemName);
-    if (it != null && it.present) {
-      nav.pop();
+  void _scanAgain(BuildContext context) {
+    if (state.isConnected) {
+      Navigator.of(context).pushReplacement(
+        MaterialPageRoute<void>(builder: (_) => LoadingScreen(state: state)),
+      );
+    } else {
+      goTab(context, 0);
     }
+  }
+
+  void _tourNext(BuildContext context) {
+    state.setTourStep(4);
+    Navigator.of(context).push(
+      MaterialPageRoute<void>(builder: (_) => LastSeenScreen(state: state, itemName: itemName)),
+    );
   }
 
   @override
@@ -31,142 +43,114 @@ class MissingScreen extends StatelessWidget {
           return const BgScaffold(child: SizedBox.shrink());
         }
         final LastSeenLocation? last = state.lastSeenFor(itemName);
-        final DateTime now = state.now;
-        return BgScaffold(
-          child: Column(
-            children: [
-              Padding(
-                padding: const EdgeInsets.fromLTRB(20, 12, 20, 8),
-                child: ScreenHeader(
-                  title: state.t('missing.title'),
-                  subtitle: state.t('missing.kicker'),
-                  onBack: () => Navigator.pop(context),
-                ),
-              ),
-              Expanded(
-                child: ListView(
-                  padding: const EdgeInsets.fromLTRB(20, 4, 20, 24),
-                  children: [
-                    AlertCard(
-                      title: state.t('missing.alertTitle', args: <String, String>{'n': '15'}),
-                      body: state.t('missing.alertBody', args: <String, String>{
-                        'name': item.name,
-                        'pocket': state.t('pocket.${item.pocket}.place'),
-                        'time': state.timeLabel(_fallbackTime(item, now)),
-                      }),
-                    ),
-                    const SizedBox(height: 12),
-                    GlassCard(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Kicker(state.t('item.details')),
-                          const SizedBox(height: 8),
-                          Row(
-                            children: [
-                              const RoundIcon(icon: Icons.tag_rounded, bg: BS.chip, fg: BS.kicker, size: 40),
-                              const SizedBox(width: 12),
-                              Expanded(
-                                child: Column(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  children: [
-                                    Text(item.name,
-                                        style: const TextStyle(
-                                            fontSize: 18, fontWeight: FontWeight.w600, color: BS.ink)),
-                                    Text(item.epc, style: const TextStyle(fontSize: 11.5, color: BS.ink2)),
-                                  ],
-                                ),
-                              ),
-                            ],
-                          ),
-                          const SizedBox(height: 8),
-                          Row(
-                            children: [
-                              const Icon(Icons.bluetooth_searching_rounded, size: 16, color: BS.ink2),
-                              const SizedBox(width: 6),
-                              Text(
-                                item.lastRssi != null
-                                    ? 'RSSI ${item.lastRssi} dBm'
-                                    : state.t('item.neverRead'),
-                                style: const TextStyle(fontSize: 12, color: BS.ink2),
-                              ),
-                            ],
-                          ),
-                        ],
+        final DateTime? sync = state.lastSync;
+        return Stack(
+          children: <Widget>[
+            BgScaffold(
+              bottom: BottomNav(state: state, active: 2),
+              child: Stack(
+                children: <Widget>[
+                  ListView(
+                    padding: const EdgeInsets.fromLTRB(24, 8, 24, 24),
+                    children: <Widget>[
+                      ScreenHeader(
+                        title: state.t('missing.title'),
+                        subtitle: state.t('missing.lastScan', args: <String, String>{
+                          'time': sync == null ? L.clock(state.now) : L.clock(sync),
+                        }),
+                        subtitleSize: 14,
                       ),
-                    ),
-                    if (last != null) ...[
                       const SizedBox(height: 12),
                       GlassCard(
-                        onTap: () {
-                          Navigator.push(
-                            context,
-                            MaterialPageRoute<void>(
-                              builder: (_) => LastSeenScreen(state: state, itemName: item.name),
-                            ),
-                          );
-                        },
-                        child: Row(
-                          children: [
-                            const RoundIcon(icon: Icons.location_on_rounded, bg: BS.chip, fg: BS.kicker, size: 40),
-                            const SizedBox(width: 12),
-                            Expanded(
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  Kicker(state.t('missing.lastSeen')),
-                                  const SizedBox(height: 3),
-                                  Text(
-                                    state.t('lastSeen.lastSeenAt', args: <String, String>{
-                                      'name': item.name,
-                                      'time': state.timeLabel(last.time),
-                                    }),
-                                    style: const TextStyle(fontSize: 13.5, fontWeight: FontWeight.w600, color: BS.ink),
-                                  ),
-                                  const SizedBox(height: 2),
-                                  Text(last.label, style: const TextStyle(fontSize: 12, color: BS.ink2)),
-                                ],
+                        padding: const EdgeInsets.fromLTRB(22, 20, 22, 20),
+                        color: const Color(0xE6FFEDE4),
+                        borderColor: const Color(0xA6F27267),
+                        onTap: () => goTab(context, 2),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: <Widget>[
+                            Text(
+                              item.name.toUpperCase(),
+                              style: const TextStyle(
+                                fontSize: 24,
+                                fontWeight: FontWeight.w700,
+                                letterSpacing: 1.2,
+                                color: BS.alert,
                               ),
                             ),
-                            const Icon(Icons.chevron_right_rounded, color: BS.ink2),
+                            const SizedBox(height: 8),
+                            Text(
+                              state.t('missing.notDetected'),
+                              style: const TextStyle(fontSize: 14, color: BS.ink2),
+                            ),
+                            const SizedBox(height: 8),
+                            Text(
+                              last == null
+                                  ? state.t('item.neverRead')
+                                  : state.t('missing.lastSeenAt', args: <String, String>{
+                                      'time': '${L.clock(last.time)} ${L.dayPart(last.time, state.lang)}',
+                                      'place': last.shortPlace,
+                                    }),
+                              style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w600, color: BS.ink),
+                            ),
                           ],
                         ),
                       ),
-                    ],
-                    const SizedBox(height: 16),
-                    if (last != null) ...[
-                      PillButton(
-                        label: state.t('missing.openLastSeen'),
-                        primary: false,
-                        onTap: () {
-                          Navigator.push(
-                            context,
+                      const SizedBox(height: 12),
+                      if (last != null)
+                        GlassCard(
+                          padding: const EdgeInsets.fromLTRB(20, 18, 20, 18),
+                          onTap: () => Navigator.of(ctx).push(
                             MaterialPageRoute<void>(
                               builder: (_) => LastSeenScreen(state: state, itemName: item.name),
                             ),
-                          );
-                        },
+                          ),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: <Widget>[
+                              Text(
+                                state.t('missing.gpsKicker'),
+                                style: const TextStyle(
+                                  fontSize: 11,
+                                  fontWeight: FontWeight.w600,
+                                  letterSpacing: 0.8,
+                                  color: BS.ink2,
+                                ),
+                              ),
+                              const SizedBox(height: 6),
+                              Text(
+                                state.t('missing.gpsLine', args: <String, String>{
+                                  'place': last.shortPlace,
+                                  'time': '${L.clock(last.time)} ${L.dayPart(last.time, state.lang)}',
+                                  'm': '${last.accuracyM}',
+                                }),
+                                style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w500, color: BS.ink),
+                              ),
+                            ],
+                          ),
+                        ),
+                      const SizedBox(height: 18),
+                      PillButton(
+                        label: state.t('missing.scanAgain'),
+                        busy: state.inventoryBusy,
+                        onTap: state.inventoryBusy ? null : () => _scanAgain(context),
                       ),
-                      const SizedBox(height: 10),
                     ],
-                    PillButton(
-                      label: state.t('missing.scanAgain'),
-                      busy: state.inventoryBusy,
-                      onTap: state.inventoryBusy ? null : () => _scanAgain(context),
-                    ),
-                  ],
-                ),
+                  ),
+                  const Sparkles(),
+                ],
               ),
-            ],
-          ),
+            ),
+            if (state.tourStep == 3)
+              TourOverlay(
+                state: state,
+                step: 3,
+                onNext: () => _tourNext(context),
+                onSkip: () => state.setTourStep(null),
+              ),
+          ],
         );
       },
     );
-  }
-
-  DateTime _fallbackTime(Item item, DateTime now) {
-    final DateTime? seen = item.lastSeen;
-    if (seen != null) return seen;
-    return DateTime(now.year, now.month, now.day, 9, 41);
   }
 }

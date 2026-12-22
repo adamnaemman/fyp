@@ -60,7 +60,7 @@ void main() {
   });
 
   group('MockBleService', () {
-    test('seed v5: 6 item, 5 hadir, Charger tiada dari poket C', () async {
+    test('seed v5: 6 item, 4 hadir, Wallet & Notebook tiada', () async {
       final MockBleService service = MockBleService();
       addTearDown(service.dispose);
 
@@ -71,12 +71,22 @@ void main() {
       final InventoryRound round = await roundFuture;
 
       expect(round.totalCount, 6);
-      expect(round.presentCount, 5);
+      expect(round.presentCount, 4);
+
+      final Item wallet = round.items.firstWhere((Item item) => item.name == 'Wallet');
+      expect(wallet.present, isFalse);
+      expect(wallet.pocket, 'A');
+      expect(wallet.lastRssi, -41);
+
+      final Item notebook = round.items.firstWhere((Item item) => item.name == 'Notebook');
+      expect(notebook.present, isFalse);
+      expect(notebook.pocket, 'C');
+      expect(notebook.lastRssi, isNull);
 
       final Item charger = round.items.firstWhere((Item item) => item.name == 'Charger');
-      expect(charger.present, isFalse);
+      expect(charger.present, isTrue);
       expect(charger.pocket, 'C');
-      expect(charger.lastRssi, -41);
+      expect(charger.lastRssi, -72);
       expect(charger.lastSeen?.hour, 8);
       expect(charger.lastSeen?.minute, 12);
     });

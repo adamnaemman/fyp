@@ -1,128 +1,195 @@
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 
-import '../models/item.dart';
+import '../l10n.dart';
 import '../state/app_state.dart';
 import '../theme.dart';
 import '../widgets/common.dart';
+import '../widgets/nav_bar.dart';
+import '../widgets/tour_overlay.dart';
+import 'change_location_screen.dart';
+import 'location_map_screen.dart';
 
-/// v5 screen "2f · Lokasi terakhir (GPS)" / "2g · Peta lokasi".
+/// v5 screen "2f · Lokasi terakhir (GPS)": phone-GPS checkpoint for an item.
 class LastSeenScreen extends StatelessWidget {
   const LastSeenScreen({super.key, required this.state, required this.itemName});
 
   final AppState state;
   final String itemName;
 
+  void _tourNext(BuildContext context) {
+    state.setTourStep(null);
+    goTab(context, 0);
+  }
+
   @override
   Widget build(BuildContext context) {
     return ListenableBuilder(
       listenable: state,
       builder: (BuildContext ctx, _) {
-        final Item? item = state.itemByName(itemName);
         final LastSeenLocation? last = state.lastSeenFor(itemName);
         if (last == null) {
           return BgScaffold(
+            bottom: BottomNav(state: state, active: 2),
             child: Padding(
-              padding: const EdgeInsets.all(20),
+              padding: const EdgeInsets.fromLTRB(24, 8, 24, 24),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  ScreenHeader(title: state.t('lastSeen.title'), onBack: () => Navigator.pop(context)),
+                children: <Widget>[
+                  ScreenHeader(
+                    title: state.t('lastSeen.title'),
+                    titleSize: 27,
+                    onBack: () => Navigator.of(context).maybePop(),
+                  ),
                   const SizedBox(height: 20),
-                  Text(state.t('find.noMissing'), style: const TextStyle(color: BS.ink2)),
+                  Text(state.t('lastSeen.noneYet'), style: const TextStyle(color: BS.ink2, height: 1.5)),
                 ],
               ),
             ),
           );
         }
-        return BgScaffold(
-          child: Column(
-            children: [
-              Padding(
-                padding: const EdgeInsets.fromLTRB(20, 12, 20, 8),
-                child: ScreenHeader(
-                  title: state.t('lastSeen.title'),
-                  subtitle: state.t('lastSeen.kicker'),
-                  onBack: () => Navigator.pop(context),
-                ),
-              ),
-              Expanded(
-                child: ListView(
-                  padding: const EdgeInsets.fromLTRB(20, 4, 20, 24),
-                  children: [
-                    MiniMapCard(height: 200),
-                    const SizedBox(height: 12),
-                    GlassCard(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Kicker(state.t('lastSeen.kicker')),
-                          const SizedBox(height: 6),
-                          Text(
-                            state.t('lastSeen.lastSeenAt', args: <String, String>{
-                              'name': item?.name ?? itemName,
-                              'time': state.timeLabel(last.time),
-                            }),
-                            style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w600, color: BS.ink),
-                          ),
-                          const SizedBox(height: 8),
-                          Row(
-                            children: [
-                              const Icon(Icons.location_on_rounded, size: 18, color: BS.coral),
-                              const SizedBox(width: 6),
-                              Expanded(
-                                child: Text(last.label,
-                                    style: const TextStyle(fontSize: 13, color: BS.ink, fontWeight: FontWeight.w500)),
-                              ),
-                              PillTag('±${last.accuracyM} m', bg: BS.chip, fg: BS.ink2),
-                            ],
-                          ),
-                          const SizedBox(height: 10),
-                          Text(
-                            state.t('lastSeen.note'),
-                            style: const TextStyle(fontSize: 12, color: BS.ink2, height: 1.4),
-                          ),
-                          const SizedBox(height: 6),
-                          InfoRow(
-                            label: state.t('item.pocket'),
-                            value: item == null ? '—' : state.t('pocket.${item.pocket}.place'),
-                          ),
-                          InfoRow(label: 'GPS', value: '${last.lat.toStringAsFixed(5)}, ${last.lng.toStringAsFixed(5)}'),
-                        ],
+        final DateTime now = state.now;
+        final String hm = L.clock(last.time);
+        final String suffix = '${L.dayPart(last.time, state.lang)} · ${L.dayWord(last.time, state.lang, now: now)}';
+        return Stack(
+          children: <Widget>[
+            BgScaffold(
+              bottom: BottomNav(state: state, active: 2),
+              child: Stack(
+                children: <Widget>[
+                  ListView(
+                    padding: const EdgeInsets.fromLTRB(24, 8, 24, 24),
+                    children: <Widget>[
+                      ScreenHeader(
+                        title: state.t('lastSeen.title'),
+                        subtitle: state.t('lastSeen.sub', args: <String, String>{
+                          'name': itemName,
+                          'm': '${last.accuracyM}',
+                        }),
+                        titleSize: 27,
+                        onBack: () => Navigator.of(ctx).maybePop(),
                       ),
-                    ),
-                    const SizedBox(height: 14),
-                    PillButton(
-                      label: state.t('lastSeen.openMaps'),
-                      icon: Icons.map_rounded,
-                      onTap: () async {
-                        await Clipboard.setData(ClipboardData(text: last.mapsQuery));
-                        if (!context.mounted) return;
-                        ScaffoldMessenger.of(context).showSnackBar(
-                          SnackBar(content: Text(state.t('lastSeen.copied'))),
-                        );
-                      },
-                    ),
-                    const SizedBox(height: 10),
-                    PillButton(
-                      label: state.t('lastSeen.update'),
-                      primary: false,
-                      icon: Icons.edit_location_alt_rounded,
-                      onTap: () async {
-                        await showPocketPicker(context, state, itemName);
-                        if (!context.mounted) return;
-                        ScaffoldMessenger.of(context).showSnackBar(
-                          SnackBar(content: Text(state.t('lastSeen.saved'))),
-                        );
-                      },
-                    ),
-                  ],
-                ),
+                      const SizedBox(height: 12),
+                      GlassCard(
+                        padding: const EdgeInsets.fromLTRB(18, 14, 18, 14),
+                        onTap: () => Navigator.of(ctx).push(
+                          MaterialPageRoute<void>(builder: (_) => LocationMapScreen(state: state, itemName: itemName)),
+                        ),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: <Widget>[
+                            Kicker(state.t('lastSeen.kicker', args: <String, String>{'m': '${last.accuracyM}'})),
+                            const SizedBox(height: 8),
+                            const MapCard(height: 104, ring: 88, pin: 36),
+                            const SizedBox(height: 8),
+                            Row(
+                              crossAxisAlignment: CrossAxisAlignment.center,
+                              children: <Widget>[
+                                Expanded(
+                                  child: Text(
+                                    last.label,
+                                    style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: BS.ink),
+                                  ),
+                                ),
+                                const SizedBox(width: 10),
+                                PillTag.alert('${last.distanceKm} km'),
+                              ],
+                            ),
+                            const SizedBox(height: 4),
+                            Text(
+                              state.t('lastSeen.autoRecorded', args: <String, String>{
+                                'time': '${L.clock(last.time)} ${L.dayPart(last.time, state.lang)}',
+                              }),
+                              style: const TextStyle(fontSize: 11, color: BS.ink2, height: 1.5),
+                            ),
+                          ],
+                        ),
+                      ),
+                      const SizedBox(height: 12),
+                      GlassCard(
+                        padding: const EdgeInsets.fromLTRB(18, 14, 18, 14),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: <Widget>[
+                            Kicker(state.t('lastSeen.lastSeenKicker')),
+                            const SizedBox(height: 8),
+                            Row(
+                              crossAxisAlignment: CrossAxisAlignment.center,
+                              children: <Widget>[
+                                Text(
+                                  hm,
+                                  style: const TextStyle(fontFamily: 'SonsieOne', fontSize: 30, color: BS.ink, height: 1.2),
+                                ),
+                                const SizedBox(width: 10),
+                                Expanded(
+                                  child: Text(
+                                    suffix,
+                                    style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w500, color: BS.kicker),
+                                  ),
+                                ),
+                                PillTag.alert(state.t('lastSeen.missing')),
+                              ],
+                            ),
+                            const SizedBox(height: 10),
+                            const Sep(),
+                            InfoRow(
+                              label: state.t('lastSeen.reason'),
+                              value: state.t('lastSeen.reasonValue', args: <String, String>{'n': '${last.reasonSeconds}'}),
+                            ),
+                            const Sep(),
+                            InfoRow(
+                              label: state.t('lastSeen.distanceNow'),
+                              value: state.t('lastSeen.distanceValue', args: <String, String>{'d': '${last.distanceKm}'}),
+                              valueColor: BS.accent,
+                            ),
+                          ],
+                        ),
+                      ),
+                      const SizedBox(height: 12),
+                      NoteCard(title: state.t('lastSeen.limits'), body: state.t('lastSeen.limitsBody')),
+                      const SizedBox(height: 12),
+                      PillButton(
+                        label: state.t('lastSeen.openMaps'),
+                        onTap: () => Navigator.of(ctx).push(
+                          MaterialPageRoute<void>(builder: (_) => LocationMapScreen(state: state, itemName: itemName)),
+                        ),
+                      ),
+                      const SizedBox(height: 10),
+                      PillButton(
+                        label: state.t('lastSeen.update'),
+                        primary: false,
+                        onTap: () => Navigator.of(ctx).push(
+                          MaterialPageRoute<void>(
+                            builder: (_) => ChangeLocationScreen(state: state, itemName: itemName),
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                  const Sparkles(),
+                ],
               ),
-            ],
-          ),
+            ),
+            if (state.tourStep == 4)
+              TourOverlay(
+                state: state,
+                step: 4,
+                onNext: () => _tourNext(context),
+                onSkip: () => state.setTourStep(null),
+              ),
+          ],
         );
       },
     );
+  }
+}
+
+/// Used by 2h/3 → 2f entry points when no GPS checkpoint exists yet.
+class NoCheckpointHint extends StatelessWidget {
+  const NoCheckpointHint({super.key, required this.text});
+  final String text;
+
+  @override
+  Widget build(BuildContext context) {
+    return Text(text, style: const TextStyle(fontSize: 12, color: BS.ink2));
   }
 }

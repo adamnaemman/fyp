@@ -12,6 +12,10 @@ class Item {
     this.category = 'Lain-lain',
     this.lastSeen,
     this.lastRssi,
+    this.description,
+    this.size,
+    this.color,
+    this.registeredAt,
   });
 
   final String id;
@@ -34,6 +38,18 @@ class Item {
   /// RSSI of the last read in dBm. `null` means no reading yet.
   final int? lastRssi;
 
+  /// Free-text note from the item form (e.g. "Bank kuasa 10,000 mAh · putih").
+  final String? description;
+
+  /// Size key: 'Kecil', 'Sederhana' or 'Besar'.
+  final String? size;
+
+  /// Colour hex string for the colour swatch (e.g. '#E64B2E').
+  final String? color;
+
+  /// Date the tag was registered.
+  final DateTime? registeredAt;
+
   Item copyWith({
     String? id,
     String? name,
@@ -43,6 +59,10 @@ class Item {
     String? category,
     DateTime? lastSeen,
     int? lastRssi,
+    String? description,
+    String? size,
+    String? color,
+    DateTime? registeredAt,
   }) {
     return Item(
       id: id ?? this.id,
@@ -53,6 +73,10 @@ class Item {
       category: category ?? this.category,
       lastSeen: lastSeen ?? this.lastSeen,
       lastRssi: lastRssi ?? this.lastRssi,
+      description: description ?? this.description,
+      size: size ?? this.size,
+      color: color ?? this.color,
+      registeredAt: registeredAt ?? this.registeredAt,
     );
   }
 
