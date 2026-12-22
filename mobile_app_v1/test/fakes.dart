@@ -18,6 +18,8 @@ class FakeBleService implements BleService {
 
   int scanCalls = 0;
   int connectCalls = 0;
+  /// The deviceId passed to the last connect() call (null = scan-any).
+  String? lastConnectDevice;
   int inventoryCalls = 0;
   int disconnectCalls = 0;
 
@@ -37,8 +39,9 @@ class FakeBleService implements BleService {
   }
 
   @override
-  Future<void> connect() async {
+  Future<void> connect({String? deviceId}) async {
     connectCalls++;
+    lastConnectDevice = deviceId;
     _conn.add(BleConnectionState.connected);
   }
 

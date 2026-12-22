@@ -16,7 +16,9 @@ abstract class BleService {
 
   Future<void> scan();
 
-  Future<void> connect();
+  /// Connect to the bag. [deviceId] is the advertised name the user tapped
+  /// (e.g. `BagSense-9A99`); null means "whatever was discovered last".
+  Future<void> connect({String? deviceId});
 
   Future<void> requestInventory();
 

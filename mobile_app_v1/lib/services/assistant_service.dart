@@ -39,16 +39,20 @@ class AssistantReply {
     this.cardItem,
     this.cardList,
     this.pending,
+    this.suggestions = const <String>[],
     this.offline = false,
   });
 
   final String text;
 
-  /// 'missing' | 'location' | 'item' | 'list' | 'scans' | null
+  /// 'missing' | 'location' | 'item' | 'list' | 'scans' | 'pocket' | null
   final String? cardKind;
   final String? cardItem;
   final String? cardList;
   final AssistantAction? pending;
+
+  /// Tappable example questions (out-of-scope replies).
+  final List<String> suggestions;
 
   /// True when the phone answered locally (relay unavailable).
   final bool offline;
@@ -62,6 +66,7 @@ class _Plan {
     this.cardItem,
     this.cardList,
     this.pending,
+    this.suggestions = const <String>[],
     this.refused = false,
   });
 
@@ -71,6 +76,7 @@ class _Plan {
   final String? cardItem;
   final String? cardList;
   final AssistantAction? pending;
+  final List<String> suggestions;
   final bool refused;
 }
 
@@ -217,12 +223,78 @@ class AssistantService {
     };
   }
 
+  /// Contents of one pocket (A/B/C) from the local repository.
+  Map<String, dynamic> getPocketContents(String pocket) {
+    final List<Item> items = state.itemsInPocket(pocket);
+    return <String, dynamic>{
+      'tool': 'getPocketContents',
+      'pocket': pocket,
+      'items': items.map((Item i) => <String, dynamic>{'name': i.name, 'present': i.present}).toList(),
+      'presentCount': items.where((Item i) => i.present).length,
+      'totalCount': items.length,
+    };
+  }
+
+  /// Present / missing counts from the local repository.
+  Map<String, dynamic> getCounts() => <String, dynamic>{
+        'tool': 'getCounts',
+        'presentCount': state.presentCount,
+        'missingCount': state.missingItems.length,
+        'totalCount': state.totalCount,
+        'lastScan': _scanAge(),
+      };
+
   // ------------------------------------------------------------- planner
+  /// Out-of-scope reply: fixed message + 3 tappable example questions.
+  /// The model is NOT called, so it cannot invent anything.
   _Plan _unknown() => _Plan(
         context: <String, dynamic>{'tool': 'none'},
-        localAnswer: _t('assistant.fallback'),
+        localAnswer: _t('assistant.outOfScope'),
+        suggestions: <String>[
+          _t('assistant.q1'),
+          _t('assistant.q2'),
+          _t('assistant.q3'),
+        ],
         refused: true,
       );
+
+  /// Offline glossary (EN + BM): answered from the local strings, never the model.
+  static final RegExp _glossaryCue = RegExp(
+    r"\b(what\s+is|what\s+are|whats|what's|what\s+does|explain|mean|means|why|how\s+do\s+i|how\s+to|how\s+does|difference|different|apa\s+itu|apakah|maksud|terangkan|jelaskan|kenapa|beza|macam\s+mana|bagaimana)\b",
+  );
+
+  _Plan? _glossary(String lower) {
+    final bool topicWord = RegExp(r'\b(accuracy|accurate|akurasi|ketepatan|rssi|dbm|simulator)\b').hasMatch(lower);
+    if (!_glossaryCue.hasMatch(lower) && !topicWord) return null;
+    String? key;
+    if (RegExp(r'\b(rssi|dbm|signal\s+strength|kekuatan\s+isyarat)\b').hasMatch(lower)) {
+      key = 'glossary.rssi';
+    } else if (RegExp(r'\b(accuracy|accurate|akurasi|ketepatan|berapa\s+tepat)\b').hasMatch(lower) ||
+        ((lower.contains('gps') || lower.contains('location') || lower.contains('lokasi')) &&
+            RegExp(r'\b(exact|tepat|off|error|sasar|limit|had)\b').hasMatch(lower))) {
+      key = 'glossary.accuracy';
+    } else if ((lower.contains('pocket') || lower.contains('poket')) &&
+        (lower.contains('gps') ||
+            lower.contains('map') ||
+            lower.contains('peta') ||
+            lower.contains('location') ||
+            lower.contains('lokasi'))) {
+      key = 'glossary.pocketGps';
+    } else if (RegExp(r'\b(simulator|simulasi|mock|hardware|perkakasan|real\s+device|peranti\s+sebenar)\b')
+        .hasMatch(lower)) {
+      key = 'glossary.simulator';
+    } else if (RegExp(
+      r'(\badd\s+(an?\s+)?item\b|\btambah\s+barang\b|(how\s+to|how\s+do\s+i|macam\s+mana|bagaimana).*(add|tambah)|(add|tambah).*(how\s+to|macam\s+mana))',
+    ).hasMatch(lower)) {
+      key = 'glossary.addItem';
+    }
+    if (key == null) return null;
+    return _Plan(
+      context: <String, dynamic>{'tool': 'glossary', 'topic': key},
+      localAnswer: _t(key),
+      refused: true, // offline glossary: local answer, no model call
+    );
+  }
 
   String _pocketLabel(String p) => state.t('pocket.$p.short');
 
@@ -238,6 +310,10 @@ class AssistantService {
         refused: true,
       );
     }
+
+    // 1b) Offline glossary (EN + BM): local answer only, no model call.
+    final _Plan? gloss = _glossary(lower);
+    if (gloss != null) return gloss;
 
     // 2) Write intents → confirmation card only (never applied directly).
     final bool moveWord =
@@ -292,6 +368,73 @@ class AssistantService {
     }
 
     // 3) Read tools.
+    // 3a0) what's inside a pocket (e.g. "What's in pocket A?")
+    if (pm != null &&
+        RegExp(r"\b(what|whats|what's|apa|dalam|in|inside|isinya|contents?|ada)\b").hasMatch(lower)) {
+      final String pocket = pm.group(1)!.toUpperCase();
+      final List<Item> inPocket = state.itemsInPocket(pocket);
+      final _Plan plan = _Plan(
+        context: getPocketContents(pocket),
+        localAnswer: '',
+        cardKind: 'pocket',
+        cardItem: pocket,
+      );
+      if (inPocket.isEmpty) {
+        return _Plan(
+          context: plan.context,
+          localAnswer: _t('assistant.pocketEmpty', <String, String>{'pocket': pocket}),
+          cardKind: 'pocket',
+          cardItem: pocket,
+        );
+      }
+      final String names = inPocket
+          .map((Item i) => i.present
+              ? i.name
+              : _t('assistant.pocketMissing', <String, String>{'name': i.name}))
+          .join(', ');
+      return _Plan(
+        context: plan.context,
+        localAnswer: _t('assistant.pocketSummary', <String, String>{'pocket': pocket, 'names': names}),
+        cardKind: 'pocket',
+        cardItem: pocket,
+      );
+    }
+
+    // 3a1) count present / missing (e.g. "How many items are present?")
+    if (RegExp(r'\b(how\s+many|count|berapa|jumlah)\b').hasMatch(lower)) {
+      final int present = state.presentCount;
+      final int total = state.totalCount;
+      final int miss = state.missingItems.length;
+      return _Plan(
+        context: getCounts(),
+        localAnswer: '${_t('assistant.counts', <String, String>{
+              'a': '$present',
+              'b': '$total',
+              'm': '$miss',
+            })} ${_t('assistant.scanAge', <String, String>{'age': _scanAge()})}',
+      );
+    }
+
+    // 3a2) active packing list (e.g. "Which list is active?")
+    if (RegExp(r'\b(active|aktif)\b').hasMatch(lower) &&
+        RegExp(r'\b(list|senarai)\b').hasMatch(lower)) {
+      final PackingList? list = state.activeList;
+      if (list == null) return _unknown();
+      final List<Item> items = state.itemsOfList(list);
+      final Map<String, dynamic> ctx = getPackingList(list.id)!;
+      ctx['activeList'] = true;
+      return _Plan(
+        context: ctx,
+        localAnswer: _t('assistant.activeList', <String, String>{
+          'list': state.listShortTitle(list),
+          'a': '${items.where((Item i) => i.present).length}',
+          'b': '${items.length}',
+        }),
+        cardKind: 'list',
+        cardList: list.id,
+      );
+    }
+
     // 3a) missing items
     if (RegExp(r'\b(hilang|missing|tiada|absent|gone)\b').hasMatch(lower) ||
         lower.contains('what is missing') ||
@@ -443,7 +586,14 @@ class AssistantService {
 
     // Refused / no tool → never calls the model, deterministic phone answer.
     if (plan.refused && plan.pending == null) {
-      return AssistantReply(text: plan.localAnswer, cardKind: plan.cardKind, cardItem: plan.cardItem, offline: true);
+      return AssistantReply(
+        text: plan.localAnswer,
+        cardKind: plan.cardKind,
+        cardItem: plan.cardItem,
+        cardList: plan.cardList,
+        suggestions: plan.suggestions,
+        offline: true,
+      );
     }
 
     // Write action → confirmation card only; text comes from the phone.
@@ -471,6 +621,7 @@ class AssistantService {
       cardKind: plan.cardKind,
       cardItem: plan.cardItem,
       cardList: plan.cardList,
+      suggestions: plan.suggestions,
       offline: offline,
     );
   }

@@ -127,3 +127,24 @@ asked for the new APK on the release page).
   phrasing; without it the Assistant still answers from phone data and says it is offline.
 - After the user confirms the phone test, nothing else is required for Part B; any phone-test
   fix would go into a follow-up version (1.3.1+10).
+
+## 1.3.1+10 — two bug fixes + assistant scope (23 Dec 2026)
+
+- Onboarding is now a real 3-page slider (`welcome_screen.dart`: PageView + PageController,
+  dots follow `onPageChanged`, NEXT on pages 1–2, GET STARTED on page 3, SKIP everywhere):
+  How to use → AI & privacy → Permissions summary (Bluetooth + GPS). New strings BM + EN.
+  Onboarding is shown only on first launch: `AppPrefs` (shared_preferences; memory for tests)
+  stores `onboarding_done_v1`; `completeOnboarding()` persists it; `main()` loads prefs first.
+- Device selection: `AppState.selectedDevice` is the ONE variable for the tapped bag.
+  `connectBag({String? deviceId})` → `BleService.connect({String? deviceId})`;
+  `BegTab` passes the tapped row's name → `SearchingScreen(deviceId:)`; the real BLE service
+  keeps a name→device map and connects to the tapped device; the simulator connects to it too.
+  Scan-any (nothing selected) connects whatever the scan finds and shows that name.
+  Searching title / connected card / bag status all read `selectedDevice`.
+- Assistant (F7): new tools getPocketContents / getCounts + active-list intent; offline
+  glossary EN+BM (RSSI/dBm, pocket map vs GPS, GPS accuracy limits, simulator mode, how to add
+  an item) answered locally without the model; out-of-scope reply + 3 tappable example chips;
+  context-aware bottom chips ("Where is <first missing>?" first); GOT IT for the AI-service
+  notice persisted (`assistant_notice_seen_v1`).
+- Tests: 116 passing (new `onboarding_test.dart`, `device_selection_test.dart`,
+  `assistant_f7_test.dart`); `flutter analyze` clean. Released as 1.3.1+10, tag `app-v1.3.1`.

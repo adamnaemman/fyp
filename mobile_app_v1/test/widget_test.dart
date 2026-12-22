@@ -32,6 +32,11 @@ Future<void> _pumpToHome(WidgetTester tester, AppState state) async {
   await tester.pumpAndSettle();
   await tester.tap(find.text('ALLOW ALL'));
   await tester.pumpAndSettle();
+  // Onboarding slider: page 1 NEXT -> page 2 NEXT -> page 3 GET STARTED.
+  await tester.tap(find.text('NEXT'));
+  await tester.pumpAndSettle();
+  await tester.tap(find.text('NEXT'));
+  await tester.pumpAndSettle();
   await tester.tap(find.text('GET STARTED'));
   await tester.pumpAndSettle();
   await tester.tap(find.text('CONTINUE'));
@@ -56,8 +61,16 @@ void main() {
     await tester.tap(find.text('ALLOW ALL'));
     await tester.pumpAndSettle();
 
-    // 0b · Selamat datang
+    // 0b · Selamat datang (page 1 of the 3-page slider)
     expect(find.text('HOW TO USE · 3 STEPS'), findsOneWidget);
+    expect(find.text('NEXT'), findsOneWidget);
+    expect(find.text('GET STARTED'), findsNothing);
+    await tester.tap(find.text('NEXT'));
+    await tester.pumpAndSettle();
+    expect(find.text('AI & PRIVACY'), findsOneWidget);
+    await tester.tap(find.text('NEXT'));
+    await tester.pumpAndSettle();
+    expect(find.text('PERMISSIONS'), findsOneWidget);
     expect(find.text('GET STARTED'), findsOneWidget);
     await tester.tap(find.text('GET STARTED'));
     await tester.pumpAndSettle();

@@ -157,7 +157,8 @@ void main() {
       final AssistantReply r = await f.svc.send('Where is Umbrella?');
       expect(f.relay.calls, isEmpty);
       expect(r.cardKind, isNull);
-      expect(r.text, contains('I cannot answer that from the phone data'));
+      expect(r.text, 'I can help with your bag, items and app features.');
+      expect(r.suggestions, hasLength(3));
     });
 
     test('unrelated question → fallback, model NOT called', () async {

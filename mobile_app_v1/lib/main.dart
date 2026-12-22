@@ -8,11 +8,14 @@ import 'screens/permissions_screen.dart';
 import 'screens/splash_screen.dart';
 import 'screens/system_permission_screen.dart';
 import 'screens/welcome_screen.dart';
+import 'services/app_prefs.dart';
 import 'state/app_state.dart';
 import 'theme.dart';
 
-void main() {
-  runApp(BagSenseApp(state: AppState()));
+Future<void> main() async {
+  WidgetsFlutterBinding.ensureInitialized();
+  final AppPrefs prefs = await AppPrefs.load();
+  runApp(BagSenseApp(state: AppState(prefs: prefs)));
 }
 
 class BagSenseApp extends StatelessWidget {

@@ -22,7 +22,7 @@ class BegTab extends StatelessWidget {
 
   final AppState state;
 
-  Future<void> _connect(BuildContext context) async {
+  Future<void> _connect(BuildContext context, {String? deviceId}) async {
     await state.refreshBluetoothAdapter();
     if (!context.mounted) return;
     if (state.btOff) {
@@ -36,7 +36,7 @@ class BegTab extends StatelessWidget {
       if (!ok || !context.mounted) return;
     }
     Navigator.of(context).push(
-      MaterialPageRoute<void>(builder: (_) => SearchingScreen(state: state)),
+      MaterialPageRoute<void>(builder: (_) => SearchingScreen(state: state, deviceId: deviceId)),
     );
   }
 
@@ -116,7 +116,7 @@ class BegTab extends StatelessWidget {
                         _DeviceRow(
                           name: devices[i].name,
                           subtitle: _ago(devices[i]),
-                          onTap: () => _connect(context),
+                          onTap: () => _connect(context, deviceId: devices[i].name),
                         ),
                       ],
                     ],

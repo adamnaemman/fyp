@@ -32,7 +32,37 @@ class L {
     'welcome.s3.t': <String>['Cari lokasi terakhir', 'Find last location'],
     'welcome.s3.s': <String>['GPS phone simpan titik terakhir barang', "Phone GPS saves the item's last point"],
     'welcome.start': <String>['MULA SEKARANG', 'GET STARTED'],
+    'welcome.next': <String>['SETERUSNYA', 'NEXT'],
     'welcome.skip': <String>['LANGKAU', 'SKIP'],
+    // onboarding page 2 — AI & privacy
+    'welcome.ai.kicker': <String>['AI & PRIVASI', 'AI & PRIVACY'],
+    'welcome.ai.s1.t': <String>['Gambar barang (auto-fill)', 'Item photo (auto-fill)'],
+    'welcome.ai.s1.s': <String>[
+      'Dihantar ke perkhidmatan AI melalui proksi BagSense untuk kenal pasti nama & kategori.',
+      'Sent to the AI service through the BagSense proxy to identify the name & category.',
+    ],
+    'welcome.ai.s2.t': <String>['Mesej Assistant', 'Assistant message'],
+    'welcome.ai.s2.s': <String>[
+      'Dihantar ke perkhidmatan AI melalui proksi BagSense untuk dijawab.',
+      'Sent to the AI service through the BagSense proxy to be answered.',
+    ],
+    'welcome.ai.s3.t': <String>['Data lain kekal dalam phone', 'Everything else stays on the phone'],
+    'welcome.ai.s3.s': <String>[
+      'Senarai, poket, lokasi terakhir dan sejarah imbasan tidak dihantar ke AI.',
+      'Lists, pockets, last-seen locations and scan history are never sent to the AI.',
+    ],
+    // onboarding page 3 — permissions summary
+    'welcome.perm.kicker': <String>['KEBENARAN', 'PERMISSIONS'],
+    'welcome.perm.s1.t': <String>['Bluetooth · Peranti berdekatan', 'Bluetooth · Nearby devices'],
+    'welcome.perm.s1.s': <String>[
+      'Untuk sambung ke beg dan baca tag RFID dalam beg.',
+      'To connect to the bag and read the RFID tags inside it.',
+    ],
+    'welcome.perm.s2.t': <String>['Lokasi (GPS)', 'Location (GPS)'],
+    'welcome.perm.s2.s': <String>[
+      'Untuk simpan lokasi terakhir bila barang hilang semasa imbasan.',
+      'To save the last location when an item goes missing during a scan.',
+    ],
 
     // ---------------------------------------------------------------- 0a permissions
     'perm.title': <String>['Izin akses', 'Permissions'],
@@ -217,6 +247,7 @@ class L {
     'searching.title': <String>['Mencari beg', 'Searching for bag'],
     'searching.sub': <String>['Pastikan beg dihidupkan · dekat phone', 'Make sure the bag is on · near the phone'],
     'searching.body': <String>['Mencari {name}…', 'Searching for {name}…'],
+    'searching.anyName': <String>['beg BagSense', 'a BagSense bag'],
     'searching.sub2': <String>['Mengimbas isyarat Bluetooth berdekatan.', 'Scanning nearby Bluetooth signals.'],
     'searching.notFound': <String>['TAK JUMPA?', 'NOT FOUND?'],
     'searching.tip1': <String>['• Pastikan bateri beg cukup.', '• Make sure the bag battery is charged.'],
@@ -808,6 +839,50 @@ class L {
     'assistant.cardList': <String>['SENARAI', 'LIST'],
     'assistant.cardItem': <String>['BARANG', 'ITEM'],
     'assistant.cardLocation': <String>['LOKASI TERAKHIR', 'LAST LOCATION'],
+    'assistant.cardPocket': <String>['POKET {p}', 'POCKET {p}'],
+
+    // F7: wider assistant scope — intents, glossary, out-of-scope
+    'assistant.whereIs': <String>['Di mana {name}?', 'Where is {name}?'],
+    'assistant.outOfScope': <String>[
+      'Saya boleh bantu tentang beg, barang dan ciri app anda.',
+      'I can help with your bag, items and app features.',
+    ],
+    'assistant.pocketSummary': <String>['Poket {pocket}: {names}.', 'Pocket {pocket}: {names}.'],
+    'assistant.pocketEmpty': <String>['Poket {pocket} kosong.', 'Pocket {pocket} is empty.'],
+    'assistant.pocketMissing': <String>['{name} (tiada)', '{name} (missing)'],
+    'assistant.counts': <String>[
+      '{a} daripada {b} barang ada, {m} tiada.',
+      '{a} of {b} items are present, {m} missing.',
+    ],
+    'assistant.activeList': <String>[
+      'Senarai aktif: {list} · {a}/{b} ada.',
+      'Active list: {list} · {a}/{b} present.',
+    ],
+    'assistant.countsQ': <String>['Berapa barang ada?', 'How many items are present?'],
+    'assistant.pocketQ': <String>['Apa dalam poket A?', "What's in pocket A?"],
+    'assistant.activeListQ': <String>['Senarai aktif?', 'Which list is active?'],
+
+    // Offline glossary (works without internet, BM + EN)
+    'glossary.rssi': <String>[
+      'RSSI (dBm) ialah kekuatan isyarat tag yang dibaca pembaca. Nilainya negatif: -41 dBm lebih dekat daripada -72 dBm. Ia anggaran jarak sahaja, bukan lokasi tepat.',
+      'RSSI (dBm) is the signal strength of a tag as read by the reader. Values are negative: -41 dBm is closer than -72 dBm. It is only a rough distance hint, not an exact location.',
+    ],
+    'glossary.pocketGps': <String>[
+      'Peta poket menunjukkan poket (A/B/C) tempat barang disimpan dalam beg. Lokasi terakhir (GPS) ialah titik Google Maps yang disimpan bila tag hilang semasa imbasan. Poket = dalam beg; GPS = di mana beg berada.',
+      'The pocket map shows the pocket (A/B/C) where an item lives inside the bag. Last seen (GPS) is a Google Maps point saved when the tag went missing during a scan. Pocket = inside the bag; GPS = where the bag was.',
+    ],
+    'glossary.accuracy': <String>[
+      'GPS phone biasanya tepat ±5–15 m di luar dan ±15–30 m dalam bangunan. Mod Anggaran (Approximate) boleh tersasar lebih 1 km — app akan beri amaran. GPS tunjuk tempat, bukan poket.',
+      'Phone GPS is usually ±5–15 m outdoors and ±15–30 m indoors. Approximate location can be off by more than 1 km — the app warns you. GPS tells the place, not the pocket.',
+    ],
+    'glossary.simulator': <String>[
+      'Mod Simulator guna data palsu (tiada perkakasan, tiada Bluetooth). Mod Peranti sebenar menyambung ke beg melalui BLE dan perlukan kebenaran Peranti berdekatan. Tukar dalam Tetapan → APP MODE.',
+      'Simulator mode uses fake data (no hardware, no Bluetooth). Real device mode connects to the bag over BLE and needs the Nearby devices permission. Switch in Settings → APP MODE.',
+    ],
+    'glossary.addItem': <String>[
+      'Buka tab Beg → tekan "+ TAMBAH BARANG" → pilih Kamera, Galeri atau Isi manual. AI cadang nama & kategori (boleh ubah), kemudian pilih poket dan simpan.',
+      'Open the Bag tab → tap "+ ADD ITEM" → choose Camera, Gallery or Manual. AI suggests the name & category (editable), then pick a pocket and save.',
+    ],
 
     // ---------------------------------------------------------------- tours
     'tour.1': <String>[

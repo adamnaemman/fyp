@@ -50,6 +50,10 @@ class MockBleService implements BleService {
       StreamController<String>.broadcast();
 
   BleConnectionState _state = BleConnectionState.disconnected;
+  String _connectedName = deviceName;
+
+  /// Device the simulator is currently connected to.
+  String get connectedName => _connectedName;
 
   @override
   Stream<BleConnectionState> get connectionState => _stateController.stream;
@@ -72,7 +76,8 @@ class MockBleService implements BleService {
   }
 
   @override
-  Future<void> connect() async {
+  Future<void> connect({String? deviceId}) async {
+    _connectedName = deviceId ?? deviceName;
     _emitState(BleConnectionState.connecting);
     await Future<void>.delayed(_connectDelay);
     _emitState(BleConnectionState.connected);

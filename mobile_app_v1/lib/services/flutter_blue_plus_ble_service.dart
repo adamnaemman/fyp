@@ -42,6 +42,7 @@ class FlutterBluePlusBleService implements BleService {
   final Map<String, DateTime> _seen = <String, DateTime>{};
   final Map<String, int> _rssi = <String, int>{};
   final List<String> _devices = <String>[];
+  final Map<String, BluetoothDevice> _found = <String, BluetoothDevice>{};
 
   DateTime? _lastEmit;
   bool _emitting = false;
@@ -85,6 +86,7 @@ class FlutterBluePlusBleService implements BleService {
     }
 
     _devices.clear();
+    _found.clear();
     _stateController.add(BleConnectionState.scanning);
 
     _scanSub ??= FlutterBluePlus.onScanResults.listen((List<ScanResult> results) {
@@ -92,10 +94,13 @@ class FlutterBluePlusBleService implements BleService {
         final String name = r.advertisementData.advName.isNotEmpty
             ? r.advertisementData.advName
             : r.device.platformName;
-        if (name.startsWith(kNamePrefix) && !_devices.contains(name)) {
-          _devices.add(name);
-          _device = r.device;
-          _deviceController.add(name);
+        if (name.startsWith(kNamePrefix)) {
+          _found[name] = r.device; // keep every discovered bag by name
+          if (!_devices.contains(name)) {
+            _devices.add(name);
+            _device = r.device;
+            _deviceController.add(name);
+          }
         }
       }
     });
@@ -107,14 +112,17 @@ class FlutterBluePlusBleService implements BleService {
   }
 
   @override
-  Future<void> connect() async {
-    if (_device?.isConnected == true) {
+  Future<void> connect({String? deviceId}) async {
+    if (_device?.isConnected == true && (deviceId == null || _found[deviceId] == _device)) {
       return;
     }
-    final BluetoothDevice? target = _device;
+    final BluetoothDevice? target = deviceId == null ? _device : _found[deviceId];
     if (target == null) {
-      throw StateError('Tiada peranti BagSense ditemui. Tekan SCAN dahulu.');
+      throw StateError(deviceId == null
+          ? 'Tiada peranti BagSense ditemui. Tekan SCAN dahulu.'
+          : 'Peranti $deviceId tidak dijumpai. Tekan SCAN dahulu.');
     }
+    _device = target;
     _stateController.add(BleConnectionState.connecting);
     try {
       // License.nonprofit: projek FYP, kerja pendidikan bukan komersial.

@@ -16,6 +16,7 @@ class _ChatItem {
     this.cardItem,
     this.cardList,
     this.pending,
+    this.suggestions = const <String>[],
   });
 
   final bool fromUser;
@@ -24,6 +25,7 @@ class _ChatItem {
   final String? cardItem;
   final String? cardList;
   final AssistantAction? pending;
+  final List<String> suggestions;
   bool resolved = false;
 }
 
@@ -52,6 +54,7 @@ class _AssistantScreenState extends State<AssistantScreen> {
   void initState() {
     super.initState();
     _svc = widget.service ?? AssistantService(state: widget.state);
+    _noticeSeen = widget.state.assistantNoticeSeen;
   }
 
   @override
@@ -92,6 +95,7 @@ class _AssistantScreenState extends State<AssistantScreen> {
         cardItem: reply.cardItem,
         cardList: reply.cardList,
         pending: reply.pending,
+        suggestions: reply.suggestions,
       ));
     });
     _scrollToEnd();
@@ -131,6 +135,27 @@ class _AssistantScreenState extends State<AssistantScreen> {
       _messages.add(_ChatItem(fromUser: false, text: widget.state.t('assistant.cancelled')));
     });
     _scrollToEnd();
+  }
+
+  /// Context-aware suggestion chips: when items are missing the first chip is
+  /// "Where is [first missing item]?"; otherwise the general questions.
+  List<String> _suggestedChips(AppState s) {
+    final List<Item> missing = s.missingItems;
+    final List<String> raw = <String>[
+      if (missing.isNotEmpty)
+        s.t('assistant.whereIs', args: <String, String>{'name': missing.first.name})
+      else
+        s.t('assistant.q1'),
+      s.t('assistant.q1'),
+      s.t('assistant.q2'),
+      s.t('assistant.q3'),
+      s.t('assistant.q4'),
+    ];
+    final List<String> out = <String>[];
+    for (final String q in raw) {
+      if (q.isNotEmpty && !out.contains(q)) out.add(q);
+    }
+    return out.take(4).toList(growable: false);
   }
 
   // ------------------------------------------------------------- cards
@@ -211,6 +236,22 @@ class _AssistantScreenState extends State<AssistantScreen> {
               ),
           ],
         );
+      case 'pocket':
+        final String pocket = m.cardItem ?? 'A';
+        final List<Item> inPocket = s.itemsInPocket(pocket);
+        if (inPocket.isEmpty) return const SizedBox.shrink();
+        return _DataCard(
+          title: s.t('assistant.cardPocket', args: <String, String>{'p': pocket}),
+          rows: <Widget>[
+            for (final Item i in inPocket)
+              _DataRow(
+                dot: i.present ? BS.olive : BS.alert,
+                title: i.name,
+                subtitle: s.t('pocket.$pocket.place'),
+                trailing: i.present ? s.t('checklist.present') : s.t('checklist.missing'),
+              ),
+          ],
+        );
       case 'scans':
         final List<InventoryRound> rounds = s.rounds.take(3).toList(growable: false);
         if (rounds.isEmpty) {
@@ -241,6 +282,7 @@ class _AssistantScreenState extends State<AssistantScreen> {
     final AppState s = widget.state;
     final bool cardHasContent = m.cardKind != null &&
         !(m.cardKind == 'missing' && s.missingItems.isEmpty) &&
+        !(m.cardKind == 'pocket' && s.itemsInPocket(m.cardItem ?? '').isEmpty) &&
         !(m.cardKind == 'list' && m.cardList == null);
     final Widget body = Column(
       crossAxisAlignment: m.fromUser ? CrossAxisAlignment.end : CrossAxisAlignment.start,
@@ -266,6 +308,21 @@ class _AssistantScreenState extends State<AssistantScreen> {
           const SizedBox(height: 6),
           _card(m),
         ],
+        if (!m.fromUser && m.suggestions.isNotEmpty) ...<Widget>[
+          const SizedBox(height: 6),
+          Wrap(
+            spacing: 6,
+            runSpacing: 6,
+            children: <Widget>[
+              for (final String q in m.suggestions)
+                SelChip(
+                  q,
+                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
+                  onTap: _typing ? null : () => _send(q),
+                ),
+            ],
+          ),
+        ],
         if (m.pending != null && !m.resolved) ...<Widget>[
           const SizedBox(height: 6),
           _ConfirmCard(
@@ -290,12 +347,7 @@ class _AssistantScreenState extends State<AssistantScreen> {
   @override
   Widget build(BuildContext context) {
     final AppState s = widget.state;
-    final List<String> chips = <String>[
-      s.t('assistant.q1'),
-      s.t('assistant.q2'),
-      s.t('assistant.q3'),
-      s.t('assistant.q4'),
-    ];
+    final List<String> chips = _suggestedChips(s);
     return BgScaffold(
       child: Column(
         children: <Widget>[
@@ -344,7 +396,10 @@ class _AssistantScreenState extends State<AssistantScreen> {
                             Align(
                               alignment: Alignment.centerRight,
                               child: TextButton(
-                                onPressed: () => setState(() => _noticeSeen = true),
+                                onPressed: () {
+                                  widget.state.dismissAssistantNotice();
+                                  setState(() => _noticeSeen = true);
+                                },
                                 child: Text(
                                   s.t('assistant.noticeOk'),
                                   style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: BS.accent),

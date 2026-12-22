@@ -9,6 +9,7 @@ import '../l10n.dart';
 import '../models/bagsense_models.dart';
 import '../models/inventory_round.dart';
 import '../models/item.dart';
+import '../services/app_prefs.dart';
 import '../services/ble_service.dart';
 import '../services/ble_service_factory.dart';
 import '../services/flutter_blue_plus_ble_service.dart';
@@ -20,7 +21,7 @@ import '../services/permission_service.dart';
 export '../models/bagsense_models.dart';
 
 /// App version shown on the Settings screen (kept in sync with pubspec.yaml).
-const String kAppVersion = '1.3.0';
+const String kAppVersion = '1.3.1';
 
 /// Single state layer for the UI: language, onboarding, permissions, BLE
 /// connection and GPS checkpoints. All item / list / round / log / last-seen
@@ -33,13 +34,16 @@ class AppState extends ChangeNotifier {
     LocationService? location,
     BagRepository? repository,
     NotificationService? notifications,
+    AppPrefs? prefs,
     this.urlOpener,
     String registryCsv = kRegistrySeedCsv,
   })  : _service = service ?? createBleService(),
         _clock = clock ?? DateTime.now,
         _permissions = permissions ?? createPermissionService(),
         _notifications = notifications ?? createNotificationService(),
+        _prefs = prefs ?? AppPrefs.memory(),
         repo = repository ?? BagRepository(clock: clock) {
+    _onboarded = _prefs.onboardingDone;
     _location = location ??
         (_permissions.isSimulated
             ? const SimulatedLocationService()
@@ -56,6 +60,7 @@ class AppState extends ChangeNotifier {
   final DateTime Function() _clock;
   final PermissionService _permissions;
   final NotificationService _notifications;
+  final AppPrefs _prefs;
   /// Test hook: replaces the platform URL launcher.
   final Future<bool> Function(Uri uri)? urlOpener;
   late final LocationService _location;
@@ -104,7 +109,9 @@ class AppState extends ChangeNotifier {
   bool _locationUnavailable = false;
   bool _leftBehindAlert = true;
   String _wifiNetwork = 'KICT-Guest';
-  String _deviceName = 'BagSense-68CC';
+  /// The ONE variable holding the device the user tapped (e.g. BagSense-9A99)
+  /// or, when nothing was selected, the device the last scan actually found.
+  String? _selectedDevice;
   Completer<void>? _roundWaiter;
 
   // ------------------------------------------------------------- getters
@@ -146,7 +153,11 @@ class AppState extends ChangeNotifier {
   DateTime? get lastSync => repo.lastSync;
   bool get mockOn => _mockOn;
   DateTime get now => _clock();
-  String get connectedDeviceName => _deviceName;
+  String? get selectedDevice => _selectedDevice;
+  String get connectedDeviceName => _selectedDevice ?? 'BagSense';
+
+  /// Persisted "GOT IT" for the Assistant AI-service notice.
+  bool get assistantNoticeSeen => _prefs.assistantNoticeSeen;
 
   List<NearbyDevice> get nearbyDevices => repo.nearbyDevices;
   List<String> get devices => repo.nearbyDevices.map((NearbyDevice d) => d.name).toList(growable: false);
@@ -218,8 +229,15 @@ class AppState extends ChangeNotifier {
     _notify();
   }
 
+  /// Marks onboarding done and persists it (first-launch flag).
   void completeOnboarding() {
     _onboarded = true;
+    unawaited(_prefs.setOnboardingDone());
+    _notify();
+  }
+
+  void dismissAssistantNotice() {
+    unawaited(_prefs.setAssistantNoticeSeen());
     _notify();
   }
 
@@ -317,20 +335,24 @@ class AppState extends ChangeNotifier {
   String exportJson() => repo.exportJson();
 
   // ------------------------------------------------------------- BLE / scan
-  Future<void> connectBag() async {
+  /// Connects to [deviceId] when the user tapped a known bag. Passing null
+  /// (SCAN FOR BAGSENSE with nothing selected) scans for any BagSense bag and
+  /// connects to whatever the scan discovers; that name becomes [selectedDevice].
+  Future<void> connectBag({String? deviceId}) async {
     if (isConnected) {
       await refreshStatus();
       return;
     }
+    _selectedDevice = deviceId;
     _searching = true;
     _notify();
     await _service.scan();
-    if (!repo.nearbyDevices.any((NearbyDevice d) => d.name == 'BagSense-68CC')) {
-      await Future<void>.delayed(const Duration(milliseconds: 30));
-    }
+    // For scan-any, _onDevice filled _selectedDevice with the found device;
+    // for an explicit tap it kept the tapped id.
+    final String? target = _selectedDevice;
     _searching = false;
     _notify();
-    await _service.connect();
+    await _service.connect(deviceId: target);
     await refreshStatus();
     _notify();
   }
@@ -521,7 +543,9 @@ class AppState extends ChangeNotifier {
   }
 
   void _onDevice(String name) {
-    _deviceName = name;
+    // Scan-any: the first device discovered becomes the selection. A device
+    // the user tapped explicitly is never overwritten by scan results.
+    _selectedDevice ??= name;
     repo.addDevice(name, _clock(), paired: isConnected);
     _notify();
   }

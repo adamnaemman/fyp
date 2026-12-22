@@ -12,9 +12,12 @@ import '../widgets/permission_gate.dart';
 /// v5 screen "1b · Mencari beg": scanning state while connecting to the bag.
 /// Auto-returns to the Connect tab (now connected, screen 4) when paired.
 class SearchingScreen extends StatefulWidget {
-  const SearchingScreen({super.key, required this.state});
+  const SearchingScreen({super.key, required this.state, this.deviceId});
 
   final AppState state;
+
+  /// The known bag the user tapped (`BagSense-9A99`); null = scan for any.
+  final String? deviceId;
 
   @override
   State<SearchingScreen> createState() => _SearchingScreenState();
@@ -62,7 +65,11 @@ class _SearchingScreenState extends State<SearchingScreen> {
       final bool ok = await ensurePermission(context, widget.state, AppPerm.nearby);
       if (!ok || !mounted) return;
     }
-    await widget.state.connectBag();
+    try {
+      await widget.state.connectBag(deviceId: widget.deviceId);
+    } catch (_) {
+      if (mounted) setState(() => _timedOut = true);
+    }
     _leaveIfConnected();
   }
 
@@ -138,7 +145,7 @@ class _SearchingScreenState extends State<SearchingScreen> {
                           const SizedBox(height: 16),
                           Text(
                             s.t('searching.body', args: <String, String>{
-                              'name': s.nearbyDevices.isEmpty ? 'BagSense-68CC' : s.nearbyDevices.first.name,
+                              'name': s.selectedDevice ?? s.t('searching.anyName'),
                             }),
                             textAlign: TextAlign.center,
                             style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w600, color: BS.ink),
