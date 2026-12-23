@@ -4,11 +4,12 @@ import 'package:flutter/services.dart';
 import '../l10n.dart';
 import '../state/app_state.dart';
 import '../theme.dart';
-import '../widgets/common.dart';
+import '../widgets/find_widgets.dart';
 import '../widgets/nav_bar.dart';
+import 'find_item_detail_screen.dart';
 
-/// v5 screen "2e · Sejarah": scan log · GPS · tags with filter chips and CSV
-/// export.
+/// Find → History: read-only activity log (scan · GPS · tags) with filters and
+/// CSV export. Tap a row to open that item's detail screen.
 class HistoryScreen extends StatefulWidget {
   const HistoryScreen({super.key, required this.state});
 
@@ -153,7 +154,7 @@ class _DayCard extends StatelessWidget {
           const SizedBox(height: 6),
           for (int i = 0; i < entries.length; i++) ...<Widget>[
             if (i > 0) const Sep(margin: EdgeInsets.symmetric(vertical: 4)),
-            _LogRow(state: state, entry: entries[i]),
+            _LogEntryRow(state: state, entry: entries[i]),
           ],
         ],
       ),
@@ -161,100 +162,41 @@ class _DayCard extends StatelessWidget {
   }
 }
 
-class _LogRow extends StatelessWidget {
-  const _LogRow({required this.state, required this.entry});
+/// One log row: tapping it opens the item detail when the entry belongs to a
+/// catalogue item. The log itself stays read-only.
+class _LogEntryRow extends StatelessWidget {
+  const _LogEntryRow({required this.state, required this.entry});
 
   final AppState state;
   final LogEntry entry;
 
   @override
   Widget build(BuildContext context) {
-    Color dotColor;
-    String title;
-    String subtitle;
-    Widget? trailing;
-    final String hm = L.clock(entry.time);
-
-    switch (entry.type) {
-      case LogType.scan:
-        final bool complete = (entry.present ?? 0) >= (entry.total ?? 0);
-        dotColor = complete ? BS.olive : BS.coralSoft;
-        title = state.t(entry.zipOpen == true ? 'history.scanOpen' : 'history.scanClosed');
-        if (!complete && entry.itemName != null) {
-          subtitle = state.t('history.scanMissing', args: <String, String>{
-            'time': hm,
-            'name': entry.itemName ?? '',
-            'pocket': state.t('pocket.${entry.pocket ?? 'A'}.place'),
-          });
-        } else {
-          subtitle = state.t('history.scanCount', args: <String, String>{
-            'time': hm,
-            'a': '${entry.present ?? 0}',
-            'b': '${entry.total ?? 0}',
-          });
-        }
-        if (complete) {
-          trailing = PillTag.ok(state.t('history.complete'));
-        } else {
-          final int missing = (entry.total ?? 0) - (entry.present ?? 0);
-          trailing = PillTag.alert(state.t('history.missingN', args: <String, String>{'n': '$missing'}));
-        }
-        break;
-      case LogType.missing:
-        final LastSeenLocation? last = entry.itemName == null ? null : state.lastSeenFor(entry.itemName!);
-        dotColor = const Color(0xFFF2A97A);
-        title = state.t('history.lastLoc');
-        subtitle = last == null
-            ? (entry.itemName ?? '')
-            : state.t('history.lastLocDetail', args: <String, String>{
-                'name': entry.itemName ?? '',
-                'place': last.shortPlace,
-                'm': '${last.accuracyM}',
-              });
-        trailing = Text(hm, style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w500, color: BS.ink2));
-        break;
-      case LogType.added:
-        dotColor = const Color(0xFFE58AA0);
-        title = state.t('history.tagRegistered');
-        subtitle = '${entry.itemName ?? ''}${entry.note == null ? '' : ' · ${entry.note}'}';
-        trailing = Text(hm, style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w500, color: BS.ink2));
-        break;
-      case LogType.pocket:
-        dotColor = BS.coralSoft;
-        title = state.t('history.pocketChanged');
-        subtitle = '${entry.itemName ?? ''} · ${entry.pocket == null ? '' : state.t('pocket.${entry.pocket}.place')}';
-        trailing = Text(hm, style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w500, color: BS.ink2));
-        break;
-      case LogType.removed:
-        dotColor = BS.alert;
-        title = state.t('history.removed');
-        subtitle = entry.itemName ?? '';
-        trailing = Text(hm, style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w500, color: BS.ink2));
-        break;
-    }
-
-    return Padding(
+    final String? name = entry.itemName;
+    final bool tappable = name != null && state.itemByName(name) != null;
+    final Widget row = Padding(
       padding: const EdgeInsets.symmetric(vertical: 6),
       child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
         children: <Widget>[
-          Dot(color: dotColor, size: 10),
-          const SizedBox(width: 10),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: <Widget>[
-                Text(title, style: const TextStyle(fontSize: 13.5, fontWeight: FontWeight.w600, color: BS.ink)),
-                const SizedBox(height: 1),
-                Text(subtitle, style: const TextStyle(fontSize: 11, color: BS.ink2, height: 1.4)),
-              ],
+          Expanded(child: FindLogRow(state: state, entry: entry)),
+          if (tappable) ...<Widget>[
+            const SizedBox(width: 4),
+            const Padding(
+              padding: EdgeInsets.only(top: 6),
+              child: Icon(Icons.chevron_right_rounded, size: 18, color: BS.inkMuted),
             ),
-          ),
-          ...<Widget>[
-          const SizedBox(width: 8),
-          trailing,
-        ],
+          ],
         ],
       ),
+    );
+    if (!tappable) return row;
+    return InkWell(
+      borderRadius: BorderRadius.circular(12),
+      onTap: () => Navigator.of(context).push(
+        MaterialPageRoute<void>(builder: (_) => FindItemDetailScreen(state: state, itemName: name)),
+      ),
+      child: row,
     );
   }
 }

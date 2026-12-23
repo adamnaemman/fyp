@@ -38,8 +38,8 @@ class LastSeenLocation {
     required this.time,
     this.shortLabel,
     this.accuracyM = 15,
-    this.reasonSeconds = 15,
-    this.distanceKm = 1.2,
+    this.reasonSeconds = 0,
+    this.distanceKm = 0,
     this.approximate = false,
     this.bagId = kDefaultBagId,
   });

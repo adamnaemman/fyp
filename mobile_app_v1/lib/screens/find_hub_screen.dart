@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../state/app_state.dart';
 import '../theme.dart';
+import '../widgets/find_widgets.dart';
 import '../widgets/nav_bar.dart';
 import 'checkpoints_screen.dart';
 import 'history_screen.dart';
@@ -34,6 +35,8 @@ class FindHubScreen extends StatelessWidget {
                   subtitle: state.t('findHub.sub'),
                   titleSize: 27,
                 ),
+                const SizedBox(height: 12),
+                FindSummaryCard(state: state),
                 const SizedBox(height: 12),
                 _HubCard(
                   icon: Icons.location_searching_rounded,

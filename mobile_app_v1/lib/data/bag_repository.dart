@@ -81,6 +81,17 @@ class BagRepository {
     return withRssi;
   }
 
+  /// Items the latest scan actually detected (present with a reading),
+  /// strongest signal first. A missing tag has no reading, so it never shows
+  /// up here even when an old RSSI is still stored on the item.
+  List<Item> get detectedItems {
+    final List<Item> out = _d.items
+        .where((Item i) => i.present && i.lastRssi != null)
+        .toList();
+    out.sort((Item a, Item b) => b.lastRssi!.compareTo(a.lastRssi!));
+    return out;
+  }
+
   List<Item> get itemsWithReading => signalItems;
 
   List<Item> itemsInPocket(String pocket) =>
@@ -190,8 +201,9 @@ class BagRepository {
     }
 
     // id, name, pocket, category, present, rssi, registered day, note
+    // A missing tag has no reading: Wallet is seeded without an RSSI.
     final List<List<Object?>> seeds = <List<Object?>>[
-      <Object?>['1', 'Wallet', 'A', 'Lain-lain', false, -41, 1, null],
+      <Object?>['1', 'Wallet', 'A', 'Lain-lain', false, null, 1, null],
       <Object?>['2', 'Keys', 'A', 'Lain-lain', true, -58, 1, null],
       <Object?>['3', 'Phone', 'B', 'Elektronik', true, -62, 2, null],
       <Object?>['4', 'Water bottle', 'B', 'Makanan/Minuman', true, -66, 1, null],
@@ -216,7 +228,9 @@ class BagRepository {
       ));
     }
 
-    final DateTime seenAt = DateTime(n.year, n.month, n.day, 10, 2);
+    // The checkpoint is recorded at the scan that found the tag missing, so
+    // its time is the bag's last scan (same clock the Bag tab shows).
+    final DateTime seenAt = DateTime(n.year, n.month, n.day, 9, 41);
     d.lastSeen.clear();
     for (final String name in <String>['Wallet', 'Notebook']) {
       d.lastSeen[name] = LastSeenLocation(
@@ -227,8 +241,6 @@ class BagRepository {
         shortLabel: 'KICT',
         time: seenAt,
         accuracyM: 15,
-        reasonSeconds: 15,
-        distanceKm: 1.2,
       );
     }
 
@@ -339,7 +351,7 @@ class BagRepository {
       ));
     }
 
-    final DateTime checkoutAt = DateTime(n.year, n.month, n.day - 2, 16, 15);
+    final DateTime checkpointAt = DateTime(n.year, n.month, n.day, 9, 25);
     d.lastSeen.clear();
     d.lastSeen['Charger'] = LastSeenLocation(
       bagId: bagId,
@@ -347,10 +359,8 @@ class BagRepository {
       lng: 101.73652,
       label: 'Perpustakaan, IIUM · Gombak',
       shortLabel: 'Library',
-      time: checkoutAt,
+      time: checkpointAt,
       accuracyM: 18,
-      reasonSeconds: 15,
-      distanceKm: 0.4,
     );
 
     d.pocketHistory.clear();

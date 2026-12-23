@@ -7,10 +7,14 @@ import 'location_saved_screen.dart';
 
 /// v5 screen "2c · Tukar lokasi": choose a new pocket for a tag.
 class ChangeLocationScreen extends StatefulWidget {
-  const ChangeLocationScreen({super.key, required this.state, required this.itemName});
+  const ChangeLocationScreen({super.key, required this.state, required this.itemName, this.popOnSave = false});
 
   final AppState state;
   final String itemName;
+
+  /// When true (Find → pocket map), saving just returns to the previous screen
+  /// instead of pushing the "location saved" success screen.
+  final bool popOnSave;
 
   @override
   State<ChangeLocationScreen> createState() => _ChangeLocationScreenState();
@@ -64,6 +68,10 @@ class _ChangeLocationScreenState extends State<ChangeLocationScreen> {
                 label: s.t('change.save'),
                 onTap: () {
                   s.changePocket(widget.itemName, _selected);
+                  if (widget.popOnSave) {
+                    Navigator.of(context).pop();
+                    return;
+                  }
                   Navigator.of(context).pushReplacement(
                     MaterialPageRoute<void>(
                       builder: (_) => LocationSavedScreen(

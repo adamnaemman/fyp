@@ -5,11 +5,13 @@ import '../models/item.dart';
 import '../state/app_state.dart';
 import '../theme.dart';
 import '../widgets/common.dart';
+import '../widgets/find_widgets.dart';
 import '../widgets/nav_bar.dart';
-import 'last_seen_screen.dart';
+import 'find_item_detail_screen.dart';
 
-/// "Last seen" list (Cari → Last seen): every item that has a GPS checkpoint
-/// or is currently missing. Tap a row to open screen 2f for that item.
+/// Find → Last location list: every item that has a GPS checkpoint or is
+/// currently missing. Tap a row to open the shared item detail screen (which
+/// links to the full Last location screen). Uses the shared item status.
 class CheckpointsScreen extends StatelessWidget {
   const CheckpointsScreen({super.key, required this.state});
 
@@ -37,6 +39,16 @@ class CheckpointsScreen extends StatelessWidget {
                     onBack: () => Navigator.of(context).maybePop(),
                   ),
                   const SizedBox(height: 12),
+                  if (state.findScanning) ...<Widget>[
+                    FindNotice(title: state.t('find.scanning')),
+                    const SizedBox(height: 12),
+                  ] else if (!state.findHasScan) ...<Widget>[
+                    FindNotice(title: state.t('find.neverScannedT'), body: state.t('find.neverScannedB')),
+                    const SizedBox(height: 12),
+                  ] else if (!state.isConnected) ...<Widget>[
+                    FindNotice(title: state.t('find.notConnected'), body: state.t('find.notConnectedBody')),
+                    const SizedBox(height: 12),
+                  ],
                   if (rows.isEmpty)
                     Text(state.t('checkpoints.empty'), style: const TextStyle(fontSize: 13, color: BS.ink2))
                   else
@@ -71,21 +83,15 @@ class _CheckpointRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final LastSeenLocation? last = state.lastSeenFor(item.name);
-    final String sub;
-    if (last != null) {
-      final String hm = L.clock(last.time);
-      sub = '${last.label} · $hm';
-    } else if (state.locationUnavailable) {
-      sub = state.t('lastSeen.unavailableT');
-    } else {
-      sub = state.t('lastSeen.noneYet');
-    }
+    final DateTime? seenAt = item.lastSeen;
+    final String seenLine = seenAt == null
+        ? state.t('detail.neverSeen')
+        : state.t('find.lastSeen', args: <String, String>{'time': L.clock(seenAt)});
+    final String sub = last == null ? seenLine : '$seenLine · ± ${last.accuracyM} m';
     return InkWell(
-      onTap: last == null
-          ? null
-          : () => Navigator.of(context).push(
-                MaterialPageRoute<void>(builder: (_) => LastSeenScreen(state: state, itemName: item.name)),
-              ),
+      onTap: () => Navigator.of(context).push(
+        MaterialPageRoute<void>(builder: (_) => FindItemDetailScreen(state: state, itemName: item.name)),
+      ),
       child: Padding(
         padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
         child: Row(
@@ -102,7 +108,9 @@ class _CheckpointRow extends StatelessWidget {
                 ],
               ),
             ),
-            if (last != null) const Icon(Icons.chevron_right_rounded, color: BS.inkMuted),
+            const SizedBox(width: 8),
+            item.present ? PillTag.ok(state.t('checklist.present')) : PillTag.alert(state.t('checklist.missing')),
+            const Icon(Icons.chevron_right_rounded, color: BS.inkMuted),
           ],
         ),
       ),

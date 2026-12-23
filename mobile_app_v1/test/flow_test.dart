@@ -193,7 +193,7 @@ void main() {
     // opened from the Missing item screen.
     expect(_activeTab(tester), 2);
 
-    // Cari -> Last seen list -> Wallet -> 2f
+    // Cari -> Last location list -> Wallet row -> item detail -> Last location
     await tester.tap(find.byIcon(Icons.location_on_rounded));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Last location'));
@@ -201,6 +201,11 @@ void main() {
     expect(find.text('Wallet'), findsWidgets);
     expect(_activeTab(tester), 2);
     await tester.tap(find.text('Wallet').last);
+    await tester.pumpAndSettle();
+    expect(find.text('Item details'), findsOneWidget);
+    await tester.drag(find.byType(ListView).last, const Offset(0, -700));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('OPEN LAST LOCATION'));
     await tester.pumpAndSettle();
     expect(find.text('Last location'), findsWidgets);
     expect(_activeTab(tester), 2);

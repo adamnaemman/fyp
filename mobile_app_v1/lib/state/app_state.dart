@@ -215,6 +215,34 @@ class AppState extends ChangeNotifier {
   bool get hasMissing => repo.hasMissing;
   List<Item> get signalItems => repo.signalItems;
   List<Item> get itemsWithReading => repo.itemsWithReading;
+
+  /// Find tab (single shared status) -------------------------------------
+  /// Items the latest scan detected, strongest signal first.
+  List<Item> get detectedItems => repo.detectedItems;
+
+  /// Strongest detected tag, or null when nothing was detected.
+  Item? get strongestDetected {
+    final List<Item> detected = repo.detectedItems;
+    return detected.isEmpty ? null : detected.first;
+  }
+
+  /// Signal reading shown on Find screens. A missing tag has no reading, even
+  /// when an old RSSI is still stored on the item.
+  int? findRssi(Item item) => item.present ? item.lastRssi : null;
+
+  /// Find → Scan again. Returns false when the bag is not connected (nothing
+  /// was requested); true when a scan was requested.
+  Future<bool> requestFindScan() async {
+    if (inventoryBusy) return true;
+    if (!isConnected) return false;
+    await requestScan();
+    return true;
+  }
+
+  /// Last scan time shared by every Find screen (same as the Bag tab).
+  DateTime? get findLastScan => lastSync;
+  bool get findHasScan => hasRound;
+  bool get findScanning => inventoryBusy;
   List<Item> itemsInPocket(String pocket) => repo.itemsInPocket(pocket);
   int pocketUpdateMinute(String pocket) => repo.pocketUpdateMinute(pocket);
   LastSeenLocation? lastSeenFor(String name) => repo.lastSeenFor(name);

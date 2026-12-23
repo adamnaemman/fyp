@@ -312,12 +312,11 @@ class L {
     // ---------------------------------------------------------------- 2a pocket map
     'pocketMap.title': <String>['Peta poket', 'Pocket map'],
     'pocketMap.sub': <String>['Lokasi dalam beg · bukan GPS', 'Location inside the bag · not GPS'],
-    'pocketMap.updated': <String>['{n} tag · dikemas kini {time}', '{n} tags · updated {time}'],
-    'pocketMap.cta': <String>['KEMAS KINI LOKASI TAG', 'UPDATE TAG LOCATION'],
+    'pocketMap.updated': <String>['{n} tag · imbasan {time}', '{n} tags · scan {time}'],
     'pocketMap.noteTitle': <String>['POKET vs GPS', 'POCKET vs GPS'],
     'pocketMap.noteBody': <String>[
-      "Peta poket = bahagian dalam beg. Lokasi GPS (tempat terakhir hilang) di skrin 'Lokasi terakhir'.",
-      "Pocket map = parts inside the bag. GPS location (last place seen) is on the 'Last location' screen.",
+      "Peta poket = bahagian dalam beg. Tekan barang yang dikesan untuk tukar poketnya. Lokasi GPS (tempat terakhir dikesan) ada di skrin 'Lokasi terakhir'.",
+      "Pocket map = parts inside the bag. Tap a detected item to change its pocket. GPS location (the last place it was detected) is on the 'Last location' screen.",
     ],
 
     // ---------------------------------------------------------------- 2b tag details
@@ -391,47 +390,47 @@ class L {
     'history.pocketChanged': <String>['Lokasi tag dikemas kini', 'Tag location updated'],
     'history.removed': <String>['Barang dibuang', 'Item removed'],
 
-    // ---------------------------------------------------------------- 3 / 2f / 2g GPS
+    // ---------------------------------------------------------------- 3 / 2f GPS
     'lastSeen.title': <String>['Lokasi terakhir', 'Last location'],
     'lastSeen.sub': <String>['{name} · GPS phone · ± {m} m', '{name} · phone GPS · ± {m} m'],
     'lastSeen.kicker': <String>['GPS PHONE · ± {m} M', 'GPS PHONE · ± {m} M'],
-    'lastSeen.autoRecorded': <String>[
-      'Dicatat automatik {time} · GPS phone, bukan reader beg.',
-      'Recorded automatically {time} · phone GPS, not the bag reader.',
-    ],
+    'lastSeen.coordsKicker': <String>['KOORDINAT TERSIMPAN', 'SAVED COORDINATES'],
+    'lastSeen.lat': <String>['Latitud', 'Latitude'],
+    'lastSeen.lng': <String>['Longitud', 'Longitude'],
+    'lastSeen.accuracy': <String>['Ketepatan', 'Accuracy'],
+    'lastSeen.recorded': <String>['Direkod {time}', 'Recorded {time}'],
     'lastSeen.lastSeenKicker': <String>['TERAKHIR DIKESAN', 'LAST SEEN'],
     'lastSeen.missing': <String>['hilang', 'missing'],
-    'lastSeen.reason': <String>['Sebab rekod', 'Reason'],
-    'lastSeen.reasonValue': <String>['Tag hilang {n} saat', 'Tag missing {n} s'],
-    'lastSeen.distanceNow': <String>['Jarak sekarang', 'Distance now'],
-    'lastSeen.distanceValue': <String>['{d} km dari awak', '{d} km from you'],
+    'lastSeen.lastScanRow': <String>['Imbasan terakhir', 'Last scan'],
     'lastSeen.limits': <String>['HAD GPS', 'GPS LIMITS'],
     'lastSeen.limitsBody': <String>[
       'GPS tahu tempat sahaja — dalam bangunan ±15–30 m. Lokasi kekal titik terakhir walaupun beg bergerak.',
       'GPS knows the place only — indoors ±15–30 m. The location stays as the last point even if the bag moves.',
     ],
     'lastSeen.openMaps': <String>['BUKA DI GOOGLE MAPS', 'OPEN IN GOOGLE MAPS'],
-    'lastSeen.update': <String>['KEMAS KINI LOKASI', 'UPDATE LOCATION'],
-    'map.title': <String>['Peta lokasi', 'Location map'],
-    'map.sub': <String>['{name} · terakhir dikesan {time}', '{name} · last seen {time}'],
-    'map.timeLine': <String>['{time} · hari ini · ±{m} m', '{time} · today · ±{m} m'],
-    'map.note': <String>[
-      'GPS phone — bukan reader beg. Titik ini titik terakhir masa tag hilang.',
-      'Phone GPS — not the bag reader. This is the last point when the tag went missing.',
-    ],
-    'map.alertTitle': <String>['Ingatkan bila tertinggal', 'Alert when left behind'],
-    'map.alertSub': <String>['Notifikasi bila beg jauh dari phone', 'Notify when the bag is far from the phone'],
-    'map.directions': <String>['ARAH DI GOOGLE MAPS', 'DIRECTIONS IN GOOGLE MAPS'],
-    'map.share': <String>['KONGSI LOKASI', 'SHARE LOCATION'],
+    'lastSeen.scanAgain': <String>['IMBAS SEMULA', 'SCAN AGAIN'],
     'lastSeen.copied': <String>[
       'Koordinat disalin. Tampal di Google Maps.',
       'Coordinates copied. Paste them into Google Maps.',
+    ],
+    'lastSeen.noRecordT': <String>['Tiada lokasi direkodkan', 'No location recorded'],
+    'lastSeen.noRecordB': <String>[
+      'Tiada titik GPS untuk barang ini. Lokasi disimpan automatik bila tag hilang semasa imbasan.',
+      'No GPS point for this item. A location is saved automatically when the tag goes missing during a scan.',
+    ],
+    'lastSeen.permOffT': <String>['Kebenaran lokasi dimatikan', 'Location permission is off'],
+    'lastSeen.permOffB': <String>[
+      'Hidupkan kebenaran lokasi di Tetapan supaya lokasi terakhir boleh direkod dan dipaparkan.',
+      'Turn on location permission in Settings so the last location can be recorded and shown.',
+    ],
+    'lastSeen.permOffWarn': <String>[
+      'Kebenaran lokasi dimatikan — tiada lokasi baharu akan direkod.',
+      'Location permission is off — no new location will be recorded.',
     ],
     'lastSeen.noneYet': <String>[
       'Belum ada titik GPS untuk tag ini. Lokasi disimpan bila tag hilang semasa imbasan.',
       'No GPS checkpoint for this tag yet. A location is saved when the tag goes missing during a scan.',
     ],
-    'lastSeen.shared': <String>['Pautan lokasi disalin.', 'Location link copied.'],
 
     // ---------------------------------------------------------------- 2h find in bag
     'find.title': <String>['Cari dalam beg', 'Find in bag'],
@@ -440,21 +439,68 @@ class L {
     'find.near': <String>['Dekat', 'Near'],
     'find.strong': <String>['Isyarat kuat', 'Strong signal'],
     'find.rssiNote': <String>[
-      'RSSI ialah kekuatan isyarat. Makin tinggi (dekat 0), makin dekat tag dengan phone.',
-      'RSSI is signal strength. The higher (closer to 0), the closer the tag is to the phone.',
+      'Isyarat diukur oleh reader UHF di dalam beg, bukan oleh phone. Isyarat lebih kuat mencadangkan tag lebih dekat dengan antena reader — panduan kasar sahaja.',
+      'Signal is measured by the UHF reader inside the bag, not by the phone. A stronger signal suggests the tag is nearer the reader antenna — a rough guide only.',
     ],
     'find.allTags': <String>['SEMUA TAG · {n}', 'ALL TAGS · {n}'],
     'find.level.near': <String>['dekat', 'near'],
     'find.level.medium': <String>['sederhana', 'medium'],
     'find.level.far': <String>['jauh', 'far'],
     'find.level.none': <String>['tiada', 'missing'],
+    'find.missingPill': <String>['hilang', 'missing'],
     'find.howTitle': <String>['CARA GUNA', 'HOW TO USE'],
     'find.howBody': <String>[
-      'Pegang phone dekat beg, buka zip, dan gerakkan perlahan ke arah poket. Bar penuh = tag paling hampir.',
-      'Hold the phone near the bag, open the zip, and move slowly towards the pocket. Full bars = closest tag.',
+      'Buka zip dan jalankan imbasan. Bar penuh = bacaan lebih kuat, jadi tag berkemungkinan lebih dekat dengan antena reader. Semak poket untuk kedudukan sebenar.',
+      'Open the zip and run a scan. Full bars = a stronger reading, so the tag is likely nearer the reader antenna. Check the pocket for the exact position.',
     ],
     'find.rescan': <String>['IMBAS SEMULA', 'SCAN AGAIN'],
     'find.noSignal': <String>['Belum ada bacaan tag. Tekan IMBAS SEMULA.', 'No tag readings yet. Tap SCAN AGAIN.'],
+    'find.nothingDetected': <String>['Tiada tag dikesan dalam beg.', 'No tags detected in the bag.'],
+    'find.lastSeen': <String>['Terakhir dikesan {time}', 'Last seen {time}'],
+    'find.scanNeedsBag': <String>[
+      'Beg belum disambung. Sambung di tab Beg dahulu.',
+      'Bag not connected. Connect in the Bag tab first.',
+    ],
+    // Find home summary + states (shared by every Find screen)
+    'find.summaryKicker': <String>['STATUS CARIAN', 'FIND STATUS'],
+    'find.summaryMissing': <String>['{n} barang hilang', '{n} items missing'],
+    'find.summaryAllOk': <String>['Semua barang dikesan', 'All items detected'],
+    'find.summaryLastScan': <String>['Imbasan terakhir {time}', 'Last scan {time}'],
+    'find.summaryNoScan': <String>['Belum ada imbasan disimpan', 'No saved scan yet'],
+    'find.scanning': <String>['Mengimbas beg…', 'Scanning bag…'],
+    'find.notConnected': <String>['Beg belum disambung', 'Bag not connected'],
+    'find.notConnectedBody': <String>[
+      'Data ini dari imbasan terakhir yang disimpan. Sambung ke beg di tab Beg untuk mengimbas semula.',
+      'This data is from the last saved scan. Connect to the bag in the Bag tab to scan again.',
+    ],
+    'find.neverScannedT': <String>['Belum diimbas', 'Never scanned'],
+    'find.neverScannedB': <String>[
+      'Belum ada imbasan beg. Sambung ke beg dan tekan IMBAS SEMULA.',
+      'No bag scan yet. Connect to the bag and tap SCAN AGAIN.',
+    ],
+    // Find item detail
+    'detail.title': <String>['Butiran barang', 'Item details'],
+    'detail.sub': <String>['{name} · tag {short}', '{name} · tag {short}'],
+    'detail.signalKicker': <String>['ISYARAT', 'SIGNAL'],
+    'detail.pocketKicker': <String>['POKET', 'POCKET'],
+    'detail.pocket': <String>['Poket', 'Pocket'],
+    'detail.lastLocKicker': <String>['LOKASI TERAKHIR', 'LAST LOCATION'],
+    'detail.historyKicker': <String>['SEJARAH TERKINI · {n}', 'RECENT HISTORY · {n}'],
+    'detail.noSignal': <String>['Tiada bacaan isyarat — tag tidak dikesan.', 'No signal reading — tag not detected.'],
+    'detail.signalRough': <String>[
+      'Dari reader dalam beg · panduan kasar sahaja.',
+      'From the reader inside the bag · a rough guide only.',
+    ],
+    'detail.lastSeen': <String>['Terakhir dikesan {time}', 'Last seen {time}'],
+    'detail.neverSeen': <String>['Belum pernah dikesan', 'Never detected'],
+    'detail.noLocation': <String>['Tiada lokasi direkodkan untuk barang ini.', 'No location recorded for this item.'],
+    'detail.noHistory': <String>['Tiada rekod lagi untuk barang ini.', 'No entries for this item yet.'],
+    'detail.movePocket': <String>['TUKAR POKET', 'MOVE POCKET'],
+    'detail.openLocation': <String>['BUKA LOKASI TERAKHIR', 'OPEN LAST LOCATION'],
+    'detail.missingBody': <String>[
+      'Tag tidak dikesan dalam imbasan terakhir.',
+      'Tag not detected in the last scan.',
+    ],
 
     // ---------------------------------------------------------------- 3 missing item
     'missing.title': <String>['Barang hilang', 'Missing item'],

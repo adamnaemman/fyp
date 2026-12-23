@@ -182,8 +182,9 @@ void main() {
     expect(find.text('History'), findsOneWidget);
     await tester.tap(find.text('Find in bag'));
     await tester.pumpAndSettle();
-    expect(find.text('STRONGEST SIGNAL · WALLET'), findsOneWidget);
-    expect(find.text('-41 dBm'), findsWidgets);
+    expect(find.text('STRONGEST SIGNAL · KEYS'), findsOneWidget);
+    expect(find.text('-58 dBm'), findsWidgets);
+    expect(find.text('-41 dBm'), findsNothing); // missing Wallet shows no dBm
 
     // Checklist is reachable from the Lists tab via the Daily list card
     await tester.tap(find.byIcon(Icons.check_box_outlined));
